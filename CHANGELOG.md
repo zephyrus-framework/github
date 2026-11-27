@@ -13,7 +13,7 @@ the 0.x series: a minor version may include breaking changes until 1.0, which wi
 ### Added
 
 - GitHub OAuth web flow with PKCE and no session of its own: authorization request, a one-call callback (`handleCallback()`: state check, a cancelled sign-in as `AuthorizationDeniedException`, code exchange) and GitHub App user token refresh, returning typed access tokens.
-- Anti-forgery state generation and constant-time verification for OAuth and installation callbacks.
+- Anti-forgery state generation and constant-time verification for the OAuth callback.
 - GitHub App authentication: App JWT, installation link, installation lookup (retrying a 404 when `awaitFreshInstall` asks for it) and installation tokens cached until 5 minutes before expiry (`getInstallationToken()`), optionally narrowed to repositories and permissions.
 - Installation ownership check for the setup callback with any user token: `canAdminister()` compares a user account with the signed-in user and reads an organization through `getOrganizationMembership()` (active admin, matched by id).
 - Webhook signature verification (`X-Hub-Signature-256`) on the raw request body.
