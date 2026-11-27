@@ -43,9 +43,10 @@ $config = OAuthConfiguration::fromArray([
 $oauth = new OAuthClient($config);
 ```
 
-`fromArray()` refuses unknown keys, a missing key and a non-string value with a
-`ConfigurationException`. `new OAuthConfiguration($clientId, $clientSecret, $redirectUri)` does the
-same checks.
+`fromArray()` reads each key in snake_case or camelCase (`client_id` or `clientId`). It throws a
+`ConfigurationException` on an unknown key, a key given in both spellings, a missing key, a key that
+is not set (`null` or `false`, what an undefined environment variable gives) and a non-string value.
+`new OAuthConfiguration($clientId, $clientSecret, $redirectUri)` checks the values the same way.
 
 ### The login action
 
@@ -159,7 +160,11 @@ $app = new AppClient($config);
 - `private_key`: the unencrypted RSA key in PEM format, the text of the `.pem` file GitHub gives you.
   A one-line environment variable works: literal `\n` sequences are turned into newlines. Keep it
   out of version control and out of the YAML file.
-- `slug`: the App's URL name (`github.com/apps/<slug>`), needed only for the installation link.
+- `slug`: the App's URL name (`github.com/apps/<slug>`), needed only for the installation link;
+  `null` or `false` means none.
+
+Each key is also read in camelCase (`appId`, `privateKey`), with the same refusals as the OAuth
+configuration.
 
 ```bash
 export GITHUB_APP_PRIVATE_KEY="$(awk '{printf "%s\\n", $0}' acme-widget.private-key.pem)"
@@ -436,20 +441,12 @@ final class GitHubConfig extends ConfigSection
 {
     public function oauth(): OAuthConfiguration
     {
-        return new OAuthConfiguration(
-            $this->getString('oauth.client_id'),
-            $this->getString('oauth.client_secret'),
-            $this->getString('oauth.redirect_uri'),
-        );
+        return OAuthConfiguration::fromArray($this->getArray('oauth'));
     }
 
     public function app(): AppConfiguration
     {
-        return new AppConfiguration(
-            $this->getString('app.app_id'),
-            $this->getString('app.private_key'),
-            $this->getString('app.slug') ?: null,
-        );
+        return AppConfiguration::fromArray($this->getArray('app'));
     }
 }
 ```
@@ -464,8 +461,8 @@ $oauth = new OAuthClient($github->oauth());
 $app = new AppClient($github->app());
 ```
 
-The section builds the objects from the constructors rather than `fromArray()` on purpose: Zephyrus
-normalizes the keys of a section to camelCase (`clientId`), which `fromArray()` rejects as unknown.
+Zephyrus hands the nested keys over in camelCase (`clientId`), which `fromArray()` reads like the
+snake_case ones. An undefined environment variable reaches it as `null` and is refused as not set.
 A section may hold only `oauth`, only `app`, or both: build what you use.
 
 ## Testing your application

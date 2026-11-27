@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\App;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
-use Zephyrus\GitHub\Http\ErrorText;
+use Zephyrus\GitHub\Http\ConfigurationArray;
 
 /**
  * The identity of a GitHub App: its App ID (or Client ID), its private key and, to build the
@@ -29,10 +29,10 @@ final readonly class AppConfiguration implements \JsonSerializable
         public ?string $slug = null,
     ) {
         if ($appId === '') {
-            throw new ConfigurationException('The GitHub App configuration key "app_id" is required and cannot be empty.');
+            throw new ConfigurationException('The GitHub App configuration key "app_id" must not be empty.');
         }
         if (preg_match('/\s/', $appId) === 1) {
-            throw new ConfigurationException('The GitHub App configuration key "app_id" cannot contain whitespace.');
+            throw new ConfigurationException('The GitHub App configuration key "app_id" must not contain whitespace.');
         }
         if ($slug !== null && preg_match('/^[a-z0-9-]+\z/', $slug) !== 1) {
             throw new ConfigurationException('The GitHub App configuration key "slug" must be made of lowercase letters, digits and hyphens.');
@@ -41,39 +41,16 @@ final readonly class AppConfiguration implements \JsonSerializable
     }
 
     /**
-     * Builds the configuration from an array such as the "github_app" section of a config file.
+     * Builds the configuration from the keys app_id (string or integer) and private_key, required,
+     * and slug, optional, each in snake_case or camelCase (appId).
      *
-     * @param array<string, mixed> $values the keys "app_id" (string or integer), "private_key" and optionally "slug"
+     * @param array<array-key, mixed> $values
      * @throws ConfigurationException
      */
     public static function fromArray(#[\SensitiveParameter] array $values): self
     {
-        $unknown = array_diff(array_map(strval(...), array_keys($values)), self::KEYS);
-        if ($unknown !== []) {
-            throw new ConfigurationException(sprintf(
-                'Unknown GitHub App configuration key "%s": expected one of "%s".',
-                ErrorText::clean((string) reset($unknown)),
-                implode('", "', self::KEYS)
-            ));
-        }
-        $appId = $values['app_id'] ?? null;
-        if (is_int($appId)) {
-            $appId = (string) $appId;
-        } elseif ($appId !== null && !is_string($appId)) {
-            throw new ConfigurationException('The GitHub App configuration key "app_id" must be a string or an integer.');
-        }
-        $privateKey = $values['private_key'] ?? null;
-        if ($privateKey !== null && !is_string($privateKey)) {
-            throw new ConfigurationException('The GitHub App configuration key "private_key" must be a string.');
-        }
-        $slug = $values['slug'] ?? null;
-        if ($slug !== null && !is_string($slug)) {
-            throw new ConfigurationException('The GitHub App configuration key "slug" must be a string.');
-        }
-        if ($privateKey === null || trim($privateKey) === '') {
-            throw new ConfigurationException('The GitHub App configuration key "private_key" is required and cannot be empty.');
-        }
-        return new self($appId ?? '', $privateKey, $slug);
+        $read = ConfigurationArray::read('GitHub App', $values, self::KEYS);
+        return new self($read->string('app_id', acceptInteger: true), $read->string('private_key'), $read->optionalString('slug'));
     }
 
     /**
@@ -96,7 +73,7 @@ final readonly class AppConfiguration implements \JsonSerializable
     {
         $key = str_replace('\n', "\n", trim($privateKey)) . "\n";
         if (trim($key) === '') {
-            throw new ConfigurationException('The GitHub App configuration key "private_key" is required and cannot be empty.');
+            throw new ConfigurationException('The GitHub App configuration key "private_key" must not be empty.');
         }
         $resource = openssl_pkey_get_private($key, '');
         $details = $resource === false ? false : openssl_pkey_get_details($resource);

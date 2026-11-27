@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\OAuth;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
-use Zephyrus\GitHub\Http\ErrorText;
+use Zephyrus\GitHub\Http\ConfigurationArray;
 
 /**
  * The credentials and callback URL of a GitHub OAuth application.
@@ -34,35 +34,16 @@ final readonly class OAuthConfiguration implements \JsonSerializable
     }
 
     /**
-     * Builds the configuration from the keys client_id, client_secret and redirect_uri, all required.
-     *
-     * Example: OAuthConfiguration::fromArray(['client_id' => 'Iv1.abc', 'client_secret' => '...', 'redirect_uri' => 'https://app.example.com/github/callback'])
+     * Builds the configuration from the keys client_id, client_secret and redirect_uri, all required,
+     * each in snake_case or camelCase (clientId).
      *
      * @param array<array-key, mixed> $values
      * @throws ConfigurationException
      */
     public static function fromArray(#[\SensitiveParameter] array $values): self
     {
-        foreach (array_keys($values) as $key) {
-            if (!in_array($key, self::KEYS, true)) {
-                throw new ConfigurationException(sprintf(
-                    'The GitHub OAuth configuration key "%s" is unknown: expected %s.',
-                    ErrorText::clean((string) $key),
-                    implode(', ', self::KEYS),
-                ));
-            }
-        }
-        $strings = [];
-        foreach (self::KEYS as $key) {
-            if (!array_key_exists($key, $values)) {
-                throw new ConfigurationException(sprintf('The GitHub OAuth configuration key "%s" is required.', $key));
-            }
-            if (!is_string($values[$key])) {
-                throw new ConfigurationException(sprintf('The GitHub OAuth configuration key "%s" must be a string.', $key));
-            }
-            $strings[$key] = $values[$key];
-        }
-        return new self($strings['client_id'], $strings['client_secret'], $strings['redirect_uri']);
+        $read = ConfigurationArray::read('GitHub OAuth', $values, self::KEYS);
+        return new self($read->string('client_id'), $read->string('client_secret'), $read->string('redirect_uri'));
     }
 
     /**

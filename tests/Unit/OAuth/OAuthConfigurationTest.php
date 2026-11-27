@@ -9,10 +9,12 @@ use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\Exception\ConfigurationException;
 use Zephyrus\GitHub\OAuth\OAuthConfiguration;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
+use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class OAuthConfigurationTest extends TestCase
 {
     use CatchesThrowables;
+    use RecordsTraceArguments;
 
     private const string URI = 'https://app.example.com/github/callback';
 
@@ -23,6 +25,15 @@ final class OAuthConfigurationTest extends TestCase
             'client_secret' => 's3cret',
             'redirect_uri' => self::URI,
         ]);
+
+        self::assertSame('Iv1.example', $configuration->clientId);
+        self::assertSame('s3cret', $configuration->clientSecret);
+        self::assertSame(self::URI, $configuration->redirectUri);
+    }
+
+    public function testEveryKeyIsAlsoReadInCamelCase(): void
+    {
+        $configuration = OAuthConfiguration::fromArray(['clientId' => 'Iv1.example', 'clientSecret' => 's3cret', 'redirectUri' => self::URI]);
 
         self::assertSame('Iv1.example', $configuration->clientId);
         self::assertSame('s3cret', $configuration->clientSecret);
@@ -42,8 +53,10 @@ final class OAuthConfigurationTest extends TestCase
             'empty client id' => [['client_id' => ''] + $valid, 'The GitHub OAuth configuration key "client_id" must not be empty.'],
             'blank secret' => [['client_secret' => '  '] + $valid, 'The GitHub OAuth configuration key "client_secret" must not be empty.'],
             'non-string secret' => [['client_secret' => 12345] + $valid, 'The GitHub OAuth configuration key "client_secret" must be a string.'],
-            'null client id' => [['client_id' => null] + $valid, 'The GitHub OAuth configuration key "client_id" must be a string.'],
-            'relative callback key' => [$valid + ['callback' => '/github/callback'], 'The GitHub OAuth configuration key "callback" is unknown: expected client_id, client_secret, redirect_uri.'],
+            'client id unset in a YAML file' => [['client_id' => null] + $valid, 'The GitHub OAuth configuration key "client_id" is not set: is its environment variable defined?'],
+            'secret unset for getenv()' => [['clientSecret' => false] + array_diff_key($valid, ['client_secret' => 0]), 'The GitHub OAuth configuration key "client_secret" is not set: is its environment variable defined?'],
+            'client id in both spellings' => [['clientId' => 'id'] + $valid, 'The GitHub OAuth configuration key "client_id" is given twice, as "clientId" and "client_id": keep one.'],
+            'relative callback key' => [$valid + ['callback' => '/github/callback'], 'The GitHub OAuth configuration key "callback" is unknown: expected client_id, client_secret and redirect_uri, in snake_case or camelCase.'],
         ];
     }
 
@@ -57,6 +70,20 @@ final class OAuthConfigurationTest extends TestCase
 
         self::assertSame(ConfigurationException::class, $refusal::class);
         self::assertSame($message, $refusal->getMessage());
+    }
+
+    public function testARefusedArrayKeepsTheSecretOutOfItsTraceArguments(): void
+    {
+        $values = ['client_id' => 'id', 'client_secret' => 'secret-value-from-the-environment', 'redirect_uri' => self::URI, 'callback' => '/'];
+
+        // Caught here, not in a closure: the closure's captured array would put the secret in the trace.
+        try {
+            OAuthConfiguration::fromArray($values);
+        } catch (ConfigurationException $refusal) {
+            self::assertStringNotContainsString('secret-value-from-the-environment', self::traceOf($refusal));
+            return;
+        }
+        self::fail('expected a refusal');
     }
 
     /**

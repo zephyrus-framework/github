@@ -24,6 +24,34 @@ final class AppConfigurationTest extends TestCase
         self::assertSame(Keys::appPrivateKey(), $configuration->privateKey);
     }
 
+    public function testEveryKeyIsAlsoReadInCamelCase(): void
+    {
+        $configuration = AppConfiguration::fromArray(['appId' => '1234', 'privateKey' => Keys::appPrivateKey(), 'slug' => 'example-app']);
+
+        self::assertSame('1234', $configuration->appId);
+        self::assertSame(Keys::appPrivateKey(), $configuration->privateKey);
+        self::assertSame('example-app', $configuration->slug);
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function unsetSlugs(): array
+    {
+        return [
+            'null, an unset variable in a YAML file' => [null],
+            'false, getenv() on an unset variable' => [false],
+        ];
+    }
+
+    #[DataProvider('unsetSlugs')]
+    public function testAnUnsetSlugMeansNoSlug(mixed $slug): void
+    {
+        $configuration = AppConfiguration::fromArray(['app_id' => '1234', 'private_key' => Keys::appPrivateKey(), 'slug' => $slug]);
+
+        self::assertNull($configuration->slug);
+    }
+
     public function testAnIntegerAppIdIsRead(): void
     {
         $configuration = AppConfiguration::fromArray(['app_id' => 1234, 'private_key' => Keys::appPrivateKey()]);
@@ -56,7 +84,7 @@ final class AppConfigurationTest extends TestCase
     {
         $refusal = self::thrownBy(static fn () => AppConfiguration::fromArray($values));
 
-        self::assertInstanceOf(ConfigurationException::class, $refusal);
+        self::assertSame(ConfigurationException::class, $refusal::class);
         self::assertSame($message, $refusal->getMessage());
     }
 
@@ -66,20 +94,25 @@ final class AppConfigurationTest extends TestCase
     public static function refusedArrays(): array
     {
         $key = Keys::appPrivateKey();
+        $unknown = 'is unknown: expected app_id, private_key and slug, in snake_case or camelCase.';
 
         return [
-            'missing app_id' => [['private_key' => $key], 'The GitHub App configuration key "app_id" is required and cannot be empty.'],
-            'empty app_id' => [['app_id' => '', 'private_key' => $key], 'The GitHub App configuration key "app_id" is required and cannot be empty.'],
+            'missing app_id' => [['private_key' => $key], 'The GitHub App configuration key "app_id" is required.'],
+            'unset app_id' => [['app_id' => null, 'private_key' => $key], 'The GitHub App configuration key "app_id" is not set: is its environment variable defined?'],
+            'empty app_id' => [['app_id' => '', 'private_key' => $key], 'The GitHub App configuration key "app_id" must not be empty.'],
             'app_id of the wrong type' => [['app_id' => 12.5, 'private_key' => $key], 'The GitHub App configuration key "app_id" must be a string or an integer.'],
-            'app_id with whitespace' => [['app_id' => '12 34', 'private_key' => $key], 'The GitHub App configuration key "app_id" cannot contain whitespace.'],
-            'missing private_key' => [['app_id' => '1'], 'The GitHub App configuration key "private_key" is required and cannot be empty.'],
-            'blank private_key' => [['app_id' => '1', 'private_key' => " \n "], 'The GitHub App configuration key "private_key" is required and cannot be empty.'],
+            'app_id with whitespace' => [['app_id' => '12 34', 'private_key' => $key], 'The GitHub App configuration key "app_id" must not contain whitespace.'],
+            'missing private_key' => [['app_id' => '1'], 'The GitHub App configuration key "private_key" is required.'],
+            'unset private_key' => [['app_id' => '1', 'privateKey' => false], 'The GitHub App configuration key "private_key" is not set: is its environment variable defined?'],
+            'blank private_key' => [['app_id' => '1', 'private_key' => " \n "], 'The GitHub App configuration key "private_key" must not be empty.'],
             'private_key of the wrong type' => [['app_id' => '1', 'private_key' => ['x']], 'The GitHub App configuration key "private_key" must be a string.'],
+            'private_key in both spellings' => [['app_id' => '1', 'private_key' => $key, 'privateKey' => $key], 'The GitHub App configuration key "private_key" is given twice, as "private_key" and "privateKey": keep one.'],
             'slug of the wrong type' => [['app_id' => '1', 'private_key' => $key, 'slug' => 5], 'The GitHub App configuration key "slug" must be a string.'],
             'slug with an uppercase letter' => [['app_id' => '1', 'private_key' => $key, 'slug' => 'Example'], 'The GitHub App configuration key "slug" must be made of lowercase letters, digits and hyphens.'],
             'empty slug' => [['app_id' => '1', 'private_key' => $key, 'slug' => ''], 'The GitHub App configuration key "slug" must be made of lowercase letters, digits and hyphens.'],
-            'unknown key' => [['app_id' => '1', 'private_key' => $key, 'secret' => 'x'], 'Unknown GitHub App configuration key "secret": expected one of "app_id", "private_key", "slug".'],
-            'unknown key with a line break' => [['app_id' => '1', 'private_key' => $key, "a\nForged: x" => 'x'], 'Unknown GitHub App configuration key "a Forged: x": expected one of "app_id", "private_key", "slug".'],
+            'unknown key' => [['app_id' => '1', 'private_key' => $key, 'secret' => 'x'], 'The GitHub App configuration key "secret" ' . $unknown],
+            'a key in another case' => [['App_Id' => '1', 'private_key' => $key], 'The GitHub App configuration key "App_Id" ' . $unknown],
+            'unknown key with a line break' => [['app_id' => '1', 'private_key' => $key, "a\nForged: x" => 'x'], 'The GitHub App configuration key "a Forged: x" ' . $unknown],
         ];
     }
 
