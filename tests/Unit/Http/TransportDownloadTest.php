@@ -153,6 +153,27 @@ final class TransportDownloadTest extends TestCase
         self::assertSame(0, $github->requestCount());
     }
 
+    public function testATargetDirectoryThatCannotBeWrittenIsRefusedWithoutAFileLeftInTheSystemTemporaryDirectory(): void
+    {
+        $github = new FakeGitHub(new Response(200, [], 'PK'));
+        $before = glob(sys_get_temp_dir() . '/.download-*');
+        chmod($this->directory, 0500);
+
+        try {
+            if (is_writable($this->directory)) {
+                self::markTestSkipped('The process writes in a read-only directory anyway (it runs as root).');
+            }
+            $refusal = self::thrownBy(fn () => new Transport($github->client)->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip'));
+        } finally {
+            chmod($this->directory, 0700);
+        }
+
+        self::assertSame(\InvalidArgumentException::class, $refusal::class);
+        self::assertSame('The directory of the download target must exist and be writable.', $refusal->getMessage());
+        self::assertSame(0, $github->requestCount());
+        self::assertSame($before, glob(sys_get_temp_dir() . '/.download-*'));
+    }
+
     public function testADirectoryAsTargetIsRefusedBeforeAnyRequest(): void
     {
         $github = new FakeGitHub(new Response(200, [], 'PK'));

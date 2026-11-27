@@ -197,22 +197,15 @@ final readonly class Transport
         if (is_dir($targetFile)) {
             throw new \InvalidArgumentException('The download target must be a file path, not a directory.');
         }
-        if (!is_dir($directory) || !is_writable($directory)) {
+        if (!is_dir($directory)) {
             throw new \InvalidArgumentException('The directory of the download target must exist and be writable.');
         }
 
-        $temporary = sprintf('%s/.download-%s.part', $directory, bin2hex(random_bytes(8)));
-        // Readable too: on an error status, curl hands the sink back as the body the error is read from.
-        $handle = @fopen($temporary, 'x+');
-        if ($handle === false) {
-            throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file could not be created.', $path));
-        }
-
+        $temporary = self::createTemporaryFile($directory);
+        $handle = null;
         $moved = false;
         try {
-            if (!@chmod($temporary, 0600)) {
-                throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file could not be restricted to its owner.', $path));
-            }
+            $handle = self::openTemporaryFile($path, $temporary);
             // Written through the handle: reopening the path would follow a symlink swapped in meanwhile.
             $this->dispatch('GET', $url, $token, ['sink' => $handle])->getBody()->close();
             self::close($handle);
@@ -229,9 +222,53 @@ final readonly class Transport
     }
 
     /**
-     * Closes a sink handle unless Guzzle already did, as it does when the response body closes.
+     * Creates an empty file in the directory, readable and writable by its owner only from the start.
      *
-     * @param resource|closed-resource $handle
+     * @throws \InvalidArgumentException when the directory is not writable
+     */
+    private static function createTemporaryFile(string $directory): string
+    {
+        $temporary = @tempnam($directory, '.download-');
+        // tempnam() falls back to the system's temporary directory when it cannot write in this one.
+        if ($temporary !== false && dirname($temporary) !== realpath($directory)) {
+            unlink($temporary);
+            $temporary = false;
+        }
+        if ($temporary === false) {
+            throw new \InvalidArgumentException('The directory of the download target must exist and be writable.');
+        }
+        return $temporary;
+    }
+
+    /**
+     * Opens the temporary file without creating or truncating it, and refuses it unless its path still
+     * names the file opened.
+     *
+     * @return resource
+     * @throws GitHubException
+     */
+    private static function openTemporaryFile(string $path, string $temporary): mixed
+    {
+        // Readable too: on an error status, curl hands the sink back as the body the error is read from.
+        $handle = @fopen($temporary, 'r+b');
+        if ($handle === false) {
+            throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file could not be opened.', $path));
+        }
+        clearstatcache(true, $temporary);
+        $opened = fstat($handle);
+        $named = @lstat($temporary);
+        if ($opened === false || $named === false || is_link($temporary) || $opened['dev'] !== $named['dev'] || $opened['ino'] !== $named['ino']) {
+            fclose($handle);
+            throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file was replaced before it could be written.', $path));
+        }
+        return $handle;
+    }
+
+    /**
+     * Closes a sink handle unless it was never opened or Guzzle already closed it, as it does when the
+     * response body closes.
+     *
+     * @param resource|closed-resource|null $handle
      */
     private static function close(mixed $handle): void
     {
