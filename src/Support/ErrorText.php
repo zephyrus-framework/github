@@ -18,13 +18,14 @@ final class ErrorText
     }
 
     /**
-     * Turns every run of spaces and control characters (C0, DEL, C1) into one space, replaces invalid
-     * UTF-8 with U+FFFD, trims, and cuts the text at 200 characters.
+     * Turns every run of spaces, control characters (C0, DEL, C1), line and paragraph separators
+     * (U+2028, U+2029) and bidirectional controls (U+202A to U+202E, U+2066 to U+2069) into one space,
+     * replaces invalid UTF-8 with U+FFFD, trims, and cuts the text at 200 characters.
      */
     public static function clean(string $text): string
     {
-        // Matched byte by byte, so invalid UTF-8 cannot defeat it; \xC2 is always a lead byte.
-        $text = preg_replace('/(?:[\x00-\x20\x7f]|\xc2[\x80-\x9f])+/', ' ', $text) ?? '';
+        // Matched byte by byte, so invalid UTF-8 cannot defeat it; \xC2 and \xE2 are always lead bytes.
+        $text = preg_replace('/(?:[\x00-\x20\x7f]|\xc2[\x80-\x9f]|\xe2\x80[\xa8-\xae]|\xe2\x81[\xa6-\xa9])+/', ' ', $text) ?? '';
         preg_match('/^.{0,' . self::LIMIT . '}/su', self::validUtf8($text), $kept);
         return trim($kept[0] ?? '');
     }
