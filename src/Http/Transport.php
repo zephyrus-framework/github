@@ -90,7 +90,7 @@ final readonly class Transport
         string $path,
         #[\SensitiveParameter] ?string $token,
         array $query = [],
-        ?array $json = null,
+        #[\SensitiveParameter] ?array $json = null,
     ): ResponseInterface {
         $options = $json === null ? [] : ['json' => $json];
         return $this->dispatch($method, $this->apiUrl($path, $query), $token, $options);
@@ -111,7 +111,7 @@ final readonly class Transport
         string $path,
         #[\SensitiveParameter] ?string $token,
         array $query = [],
-        ?array $json = null,
+        #[\SensitiveParameter] ?array $json = null,
     ): ?array {
         $response = $this->send($method, $path, $token, $query, $json);
         if (trim((string) $response->getBody()) === '') {
@@ -278,8 +278,12 @@ final readonly class Transport
      * @param array<string, mixed> $options
      * @throws GitHubException
      */
-    private function dispatch(string $method, string $url, #[\SensitiveParameter] ?string $token, array $options = []): ResponseInterface
-    {
+    private function dispatch(
+        string $method,
+        string $url,
+        #[\SensitiveParameter] ?string $token,
+        #[\SensitiveParameter] array $options = [],
+    ): ResponseInterface {
         $path = self::pathOf($url);
         // A trace shows a parameter's current value: the headers must never be written into $options.
         $requestOptions = ['headers' => $this->headers($token), 'http_errors' => false] + $options;

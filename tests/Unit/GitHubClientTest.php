@@ -16,10 +16,12 @@ use Zephyrus\GitHub\Model\Account;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 use Zephyrus\GitHub\Tests\Support\FakeGitHub;
 use Zephyrus\GitHub\Tests\Support\Payloads;
+use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class GitHubClientTest extends TestCase
 {
     use CatchesThrowables;
+    use RecordsTraceArguments;
 
     private const string TOKEN = 'gho_exampleUserToken789';
 
@@ -549,6 +551,16 @@ final class GitHubClientTest extends TestCase
 
         self::assertSame(UnexpectedResponseException::class, $refusal::class);
         self::assertSame('GitHub API request GET /zen returned a body that is neither a JSON object nor a JSON array.', $refusal->getMessage());
+    }
+
+    public function testARefusedRequestKeepsItsBodyOutOfItsTraceArguments(): void
+    {
+        $client = new GitHubClient(self::TOKEN, new FakeGitHub(FakeGitHub::json(['message' => 'Validation Failed'], 422))->client);
+
+        $refusal = self::thrownBy(static fn () => $client->request('PATCH', '/repos/acme/widget/hooks/1', json: ['config' => ['secret' => 'example-webhook-secret']]));
+
+        self::assertSame(ApiException::class, $refusal::class);
+        self::assertStringNotContainsString('example-webhook-secret', self::traceOf($refusal));
     }
 
     public function testARequestRefusedByGitHubThrowsLikeAnyOtherCall(): void

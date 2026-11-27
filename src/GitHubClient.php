@@ -378,7 +378,12 @@ final class GitHubClient implements \JsonSerializable
      * @throws \InvalidArgumentException when the method or the path is invalid
      * @throws GitHubException
      */
-    public function request(string $method, string $path, array $query = [], ?array $json = null): ?array
+    public function request(
+        string $method,
+        string $path,
+        array $query = [],
+        #[\SensitiveParameter] ?array $json = null,
+    ): ?array
     {
         $method = strtoupper($method);
         if (!in_array($method, self::REQUEST_METHODS, true)) {
