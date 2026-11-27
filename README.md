@@ -339,7 +339,7 @@ try {
     WebhookSignature::verify(
         $payload,
         $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? null,
-        getenv('GITHUB_WEBHOOK_SECRET'),
+        (string) getenv('GITHUB_WEBHOOK_SECRET'),
     );
 } catch (InvalidSignatureException) {
     http_response_code(401);
@@ -483,6 +483,8 @@ final class GitHubConfig extends ConfigSection
 
 ```php
 use Zephyrus\Core\Config\Configuration;
+use Zephyrus\GitHub\App\AppClient;
+use Zephyrus\GitHub\OAuth\OAuthClient;
 
 $configuration = Configuration::fromYamlFile('config.yml', ['github' => App\Config\GitHubConfig::class]);
 $github = $configuration->section('github');
