@@ -311,7 +311,7 @@ final class GitHubClient
      */
     public function __debugInfo(): array
     {
-        return ['token' => '[redacted]'];
+        return ['token' => '********'];
     }
 
     private static function repositoryPath(string $owner, string $repo): string

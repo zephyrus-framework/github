@@ -11,7 +11,7 @@ final readonly class InstallationRequest
 {
     public function __construct(
         public string $url,
-        #[\SensitiveParameter] public string $state,
+        public string $state,
     ) {
     }
 }

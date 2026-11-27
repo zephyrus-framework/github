@@ -80,7 +80,7 @@ final readonly class AppConfiguration
      */
     public function __debugInfo(): array
     {
-        return ['appId' => $this->appId, 'privateKey' => '***', 'slug' => $this->slug];
+        return ['appId' => $this->appId, 'privateKey' => '********', 'slug' => $this->slug];
     }
 
     private static function normalizeKey(#[\SensitiveParameter] string $privateKey): string

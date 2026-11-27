@@ -136,7 +136,7 @@ final class AppClient
     {
         return [
             'configuration' => $this->configuration,
-            'tokens' => array_map(static fn (): string => '***', $this->tokens),
+            'tokens' => array_map(static fn (): string => '********', $this->tokens),
         ];
     }
 

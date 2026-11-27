@@ -59,7 +59,7 @@ final readonly class InstallationToken
     public function __debugInfo(): array
     {
         return [
-            'token' => '***',
+            'token' => '********',
             'expiresAt' => $this->expiresAt,
             'permissions' => $this->permissions,
             'repositorySelection' => $this->repositorySelection,
