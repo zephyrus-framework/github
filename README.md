@@ -24,7 +24,8 @@ composer require zephyrus-framework/github
 Every client takes an optional Guzzle `ClientInterface` and an optional `User-Agent` (`null` sends
 `zephyrus-framework/github`); the OAuth and App clients also take an optional PSR-20 clock. Without
 a Guzzle client, the package builds one with a 15 second timeout, a 5 second connect timeout and at
-most 5 redirects, https only.
+most 5 redirects, https only. A client you inject replaces it: give it a `timeout` and a
+`connect_timeout` of its own, since Guzzle sets none and would wait forever on a stalled connection.
 
 ## Sign in with GitHub (OAuth)
 
