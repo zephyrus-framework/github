@@ -246,6 +246,16 @@ final class TransportTest extends TestCase
         self::assertStringNotContainsString(self::TOKEN, self::traceOf($failure));
     }
 
+    public function testAnExceptionThrownByACustomHandlerPropagatesUnchanged(): void
+    {
+        $handlerFailure = new \LogicException('thrown by a custom handler');
+        $github = new FakeGitHub(static fn () => throw $handlerFailure);
+
+        $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('GET', '/user', self::TOKEN));
+
+        self::assertSame($handlerFailure, $failure);
+    }
+
     public function testInvalidJsonIsAnUnexpectedResponseThatChainsNothing(): void
     {
         $github = new FakeGitHub(new Response(201, [], '{"token":"ghs_exampleInstallationToken","expires_at":'));
