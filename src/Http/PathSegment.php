@@ -16,17 +16,21 @@ final class PathSegment
     }
 
     /**
-     * Returns a user, organization or repository owner login once validated.
+     * Returns a user, organization or repository owner login once validated and URL-encoded: a
+     * managed user's login may hold an underscore, and a bot's ends with "[bot]".
      *
      * @param string $role what the value is, as the refusal names it ("repository owner", "user login")
      * @throws \InvalidArgumentException
      */
     public static function login(string $value, string $role): string
     {
-        if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\z/', $value) !== 1) {
-            throw new \InvalidArgumentException(sprintf('The %s must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.', $role));
+        if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?(?:\[bot\])?\z/', $value) !== 1) {
+            throw new \InvalidArgumentException(sprintf(
+                'The %s must be 1 to 39 ASCII letters, digits, hyphens or underscores, neither first nor last, optionally followed by "[bot]".',
+                $role,
+            ));
         }
-        return $value;
+        return rawurlencode($value);
     }
 
     /**

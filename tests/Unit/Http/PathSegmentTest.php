@@ -14,22 +14,25 @@ final class PathSegmentTest extends TestCase
     use CatchesThrowables;
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{string, string}>
      */
     public static function validLogins(): array
     {
         return [
-            'one character' => ['a'],
-            'thirty-nine characters' => [str_repeat('a', 39)],
-            'inner hyphen' => ['acme-corp'],
-            'digits' => ['acme42'],
+            'one character' => ['a', 'a'],
+            'thirty-nine characters' => [str_repeat('a', 39), str_repeat('a', 39)],
+            'inner hyphen' => ['acme-corp', 'acme-corp'],
+            'digits' => ['acme42', 'acme42'],
+            'managed user with an underscore' => ['mona-cat_octo', 'mona-cat_octo'],
+            'bot' => ['dependabot[bot]', 'dependabot%5Bbot%5D'],
+            'bot with thirty-nine characters before the suffix' => [str_repeat('a', 39) . '[bot]', str_repeat('a', 39) . '%5Bbot%5D'],
         ];
     }
 
     #[DataProvider('validLogins')]
-    public function testAValidLoginIsReturnedAsIs(string $login): void
+    public function testAValidLoginIsReturnedUrlEncoded(string $login, string $encoded): void
     {
-        self::assertSame($login, PathSegment::login($login, 'repository owner'));
+        self::assertSame($encoded, PathSegment::login($login, 'repository owner'));
     }
 
     /**
@@ -42,10 +45,19 @@ final class PathSegmentTest extends TestCase
             'forty characters' => [str_repeat('a', 40)],
             'leading hyphen' => ['-acme'],
             'trailing hyphen' => ['acme-'],
-            'underscore' => ['ac_me'],
+            'leading underscore' => ['_acme'],
+            'trailing underscore' => ['acme_'],
             'trailing newline' => ["acme\n"],
+            'inner space' => ['ac me'],
             'path traversal' => ['../acme'],
+            'dot' => ['ac.me'],
+            'percent-encoded slash' => ['acme%2Fwidget'],
             'non-ASCII letter' => ["acm\u{e9}"],
+            'bot suffix alone' => ['[bot]'],
+            'bot suffix in the middle' => ['ac[bot]me'],
+            'bot suffix twice' => ['acme[bot][bot]'],
+            'another bracketed suffix' => ['acme[app]'],
+            'forty characters before the bot suffix' => [str_repeat('a', 40) . '[bot]'],
         ];
     }
 
@@ -55,7 +67,7 @@ final class PathSegmentTest extends TestCase
         $refusal = self::thrownBy(static fn () => PathSegment::login($login, 'repository owner'));
 
         self::assertSame(\InvalidArgumentException::class, $refusal::class);
-        self::assertSame('The repository owner must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.', $refusal->getMessage());
+        self::assertSame('The repository owner must be 1 to 39 ASCII letters, digits, hyphens or underscores, neither first nor last, optionally followed by "[bot]".', $refusal->getMessage());
     }
 
     /**

@@ -71,6 +71,16 @@ final class GitHubClientTest extends TestCase
         self::assertSame('example-app/2.0', $github->request()->getHeaderLine('User-Agent'));
     }
 
+    public function testABotProfileIsRequestedWithItsBracketsEncoded(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::user(['login' => 'dependabot[bot]', 'type' => 'Bot'])));
+
+        $user = new GitHubClient(self::TOKEN, $github->client)->getUser('dependabot[bot]');
+
+        self::assertSame('dependabot[bot]', $user->login);
+        self::assertSame('https://api.github.com/users/dependabot%5Bbot%5D', (string) $github->request()->getUri());
+    }
+
     public function testANullUserAgentSendsThePackageName(): void
     {
         $github = new FakeGitHub(FakeGitHub::json(Payloads::user()));
@@ -479,10 +489,10 @@ final class GitHubClientTest extends TestCase
      */
     public static function refusedArguments(): array
     {
-        $owner = 'The repository owner must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.';
+        $owner = 'The repository owner must be 1 to 39 ASCII letters, digits, hyphens or underscores, neither first nor last, optionally followed by "[bot]".';
         $repository = 'The repository name must be 1 to 100 ASCII letters, digits, ".", "_" or "-", and cannot be "." or "..".';
-        $userLogin = 'The user login must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.';
-        $organizationLogin = 'The organization login must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.';
+        $userLogin = 'The user login must be 1 to 39 ASCII letters, digits, hyphens or underscores, neither first nor last, optionally followed by "[bot]".';
+        $organizationLogin = 'The organization login must be 1 to 39 ASCII letters, digits, hyphens or underscores, neither first nor last, optionally followed by "[bot]".';
         $ref = 'The git ref must be 1 to 255 bytes of UTF-8 without whitespace or control characters, and cannot have an empty, "." or ".." segment between slashes.';
         $method = 'The HTTP method must be GET, HEAD, POST, PUT, PATCH or DELETE.';
         $path = 'An API path must start with "/" and contain only visible ASCII characters, without "?" or "#": pass the query as an array.';
