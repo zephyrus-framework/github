@@ -97,7 +97,7 @@ final class GitHubClient implements \JsonSerializable
             throw new \InvalidArgumentException('The organization role must be "admin" or "member".');
         }
         if ($role === null) {
-            return array_map(self::organizationAccount(...), $this->transport->fetchList('/user/orgs', $this->token));
+            return array_map(Account::fromOrganizationArray(...), $this->transport->fetchList('/user/orgs', $this->token));
         }
 
         $organizations = [];
@@ -414,14 +414,6 @@ final class GitHubClient implements \JsonSerializable
     private static function repositoryPath(string $owner, string $repo): string
     {
         return sprintf('/repos/%s/%s', PathSegment::login($owner, 'repository owner'), PathSegment::repository($repo));
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     */
-    private static function organizationAccount(array $payload): Account
-    {
-        return Account::fromArray($payload + ['type' => 'Organization']);
     }
 
     /**

@@ -36,7 +36,7 @@ final readonly class OrganizationMembership
         return new self(
             state: $read->string('state'),
             role: $read->string('role'),
-            organization: Account::fromArray($read->object('organization') + ['type' => 'Organization']),
+            organization: Account::fromOrganizationArray($read->object('organization')),
             payload: $payload,
         );
     }

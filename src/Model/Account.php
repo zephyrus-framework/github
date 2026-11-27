@@ -42,6 +42,19 @@ final readonly class Account
         );
     }
 
+    /**
+     * Builds an organization account from a GitHub object that leaves the type out, such as an
+     * organization list item or a membership's organization.
+     *
+     * @internal
+     * @param array<string, mixed> $payload
+     * @throws UnexpectedResponseException when a required field is missing or mistyped
+     */
+    public static function fromOrganizationArray(array $payload): self
+    {
+        return self::fromArray($payload + ['type' => 'Organization']);
+    }
+
     public function isOrganization(): bool
     {
         return $this->type === 'Organization';
