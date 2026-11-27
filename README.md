@@ -207,9 +207,38 @@ if ($installationId === false) {
 **`installation_id` proves nothing.** Anyone can start the flow in their own session, so the state
 checks out, then put another customer's id in the URL; and the App JWT behind `getInstallation()`
 reads every installation of the App. Before linking the installation to anything, confirm with the
-signed-in user's own GitHub token (`$userToken`, from your sign-in) that the user owns it.
+signed-in user's own GitHub token (`$userToken`, from your sign-in) that the user administers the
+installation's account:
 
-With a GitHub App user token (the user signed in through the App's own client ID and secret):
+```php
+use Zephyrus\GitHub\Exception\ApiException;
+use Zephyrus\GitHub\GitHubClient;
+
+$installation = $app->getInstallation($installationId, awaitFreshInstall: true);
+$github = new GitHubClient($userToken);
+try {
+    $administers = $github->canAdminister($installation->account);
+} catch (ApiException $e) {
+    if ($e->getStatusCode() !== 403) {
+        throw $e;
+    }
+    exit('Your organization restricts third-party access: ask an owner to approve this application.');
+}
+if (!$administers) {
+    http_response_code(403);
+    exit;
+}
+```
+
+`canAdminister()` works with any user token; an OAuth App token needs the `read:org` scope for an
+organization. A `User` account must be the signed-in user; an `Organization` account needs the
+user's active admin membership (`getOrganizationMembership()`), and a user who is not a member gets
+`false`. Both are compared by id, so a renamed or recycled login never matches. A 403 is not a
+"no": the organization restricts OAuth App access, and the user should hear about it.
+
+With a GitHub App user token (the user signed in through the App's own client ID and secret, or the
+App requests user authorization during installation), `getUserInstallations()` is an alternative
+that needs no installation lookup first:
 
 ```php
 use Zephyrus\GitHub\App\Installation;
@@ -222,28 +251,6 @@ if (!$owned) {
     exit;
 }
 $installation = $app->getInstallation($installationId, awaitFreshInstall: true);
-```
-
-With an OAuth App token, which `getUserInstallations()` refuses with a 403, and the `read:org` scope:
-an account installation must be the user's own, an organization installation one the user
-administers.
-
-```php
-use Zephyrus\GitHub\GitHubClient;
-use Zephyrus\GitHub\Model\Account;
-
-$installation = $app->getInstallation($installationId, awaitFreshInstall: true);
-$owner = $installation->account;
-$github = new GitHubClient($userToken);
-$owned = match ($owner->type) {
-    'User' => $owner->id === $github->getAuthenticatedUser()->id,
-    'Organization' => array_any($github->getOrganizations('admin'), fn (Account $organization): bool => $organization->id === $owner->id),
-    default => false,
-};
-if (!$owned) {
-    http_response_code(403);
-    exit;
-}
 ```
 
 Then link it:
@@ -341,11 +348,13 @@ the call fails. Lists are paginated for you.
 | `getEmails($verifiedOnly = true)` | `GET /user/emails` | User, `user:email` scope |
 | `getOrganizations($role = null)` | `GET /user/orgs`, or `GET /user/memberships/orgs` with `"admin"` or `"member"` | User, `read:org` scope |
 | `getOrganization($login)` | `GET /orgs/{org}` | Any |
+| `getOrganizationMembership($org)` | `GET /user/memberships/orgs/{org}` | User, `read:org` scope |
+| `canAdminister($account)` | `GET /user`, or `GET /user/memberships/orgs/{org}` for an organization | User, `read:org` scope for an organization |
 | `getSocialAccounts($login)` | `GET /users/{login}/social_accounts` | Any |
 | `getRepositories()` | `GET /user/repos` | User |
 | `getOrganizationRepositories($org)` | `GET /orgs/{org}/repos` | Any |
 | `getInstallationRepositories()` | `GET /installation/repositories` | Installation |
-| `getUserInstallations()` | `GET /user/installations` | GitHub App user token (an OAuth App token gets a 403) |
+| `getUserInstallations()` | `GET /user/installations` | A user token issued through the GitHub App (its client ID and secret, or user authorization during installation): an OAuth App token gets a 403 |
 | `getRepository($owner, $repo)` | `GET /repos/{owner}/{repo}` | One that can read it |
 | `getBranches($owner, $repo)` | `GET /repos/{owner}/{repo}/branches` | One that can read it |
 | `getReleases($owner, $repo)` | `GET /repos/{owner}/{repo}/releases` | One that can read it |
@@ -360,11 +369,12 @@ the call fails. Lists are paginated for you.
 `createInstallationToken()`) belong to `AppClient` and use the App JWT. A token that lacks a scope
 or permission gets an `ApiException` with status 403 or 404.
 
-The results are readonly models: `User`, `Organization`, `Account`, `Email`, `SocialAccount`,
-`Repository`, `Branch`, `Release` and `Issue`, with camelCase properties (`$repository->fullName`,
-`$release->tagName`). Each has `toArray()`, which returns GitHub's payload as received (an `Account`
-from `getOrganizations()` also carries the `type` those lists leave out), and a static `fromArray()`
-that rebuilds the model from it, so a model can live in a session or a cache.
+The results are readonly models: `User`, `Organization`, `OrganizationMembership`, `Account`,
+`Email`, `SocialAccount`, `Repository`, `Branch`, `Release` and `Issue`, with camelCase properties
+(`$repository->fullName`, `$release->tagName`). Each has `toArray()`, which returns GitHub's payload
+as received (an organization `Account` from `getOrganizations()` or a membership also carries the
+`type` GitHub leaves out there), and a static `fromArray()` that rebuilds the model from it, so a
+model can live in a session or a cache.
 
 ```php
 $_SESSION['github_user'] = $user->toArray();

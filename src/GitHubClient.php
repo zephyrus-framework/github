@@ -8,6 +8,7 @@ use GuzzleHttp\ClientInterface;
 use Zephyrus\GitHub\App\Installation;
 use Zephyrus\GitHub\Exception\ApiException;
 use Zephyrus\GitHub\Exception\GitHubException;
+use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\Http\PathSegment;
 use Zephyrus\GitHub\Http\Transport;
 use Zephyrus\GitHub\Model\Account;
@@ -15,7 +16,7 @@ use Zephyrus\GitHub\Model\Branch;
 use Zephyrus\GitHub\Model\Email;
 use Zephyrus\GitHub\Model\Issue;
 use Zephyrus\GitHub\Model\Organization;
-use Zephyrus\GitHub\Model\Payload;
+use Zephyrus\GitHub\Model\OrganizationMembership;
 use Zephyrus\GitHub\Model\Release;
 use Zephyrus\GitHub\Model\Repository;
 use Zephyrus\GitHub\Model\SocialAccount;
@@ -100,13 +101,51 @@ final class GitHubClient implements \JsonSerializable
         }
 
         $organizations = [];
-        foreach ($this->transport->fetchList('/user/memberships/orgs', $this->token, ['state' => 'active']) as $membership) {
-            $read = new Payload('organization membership', $membership);
-            if ($read->string('role') === $role) {
-                $organizations[] = self::organizationAccount($read->object('organization'));
+        foreach ($this->transport->fetchList('/user/memberships/orgs', $this->token, ['state' => 'active']) as $item) {
+            $membership = OrganizationMembership::fromArray($item);
+            if ($membership->role === $role) {
+                $organizations[] = $membership->organization;
             }
         }
         return $organizations;
+    }
+
+    /**
+     * Returns the authenticated user's membership in an organization (GET /user/memberships/orgs/{org},
+     * user token with the read:org scope).
+     *
+     * @throws NotFoundException when the user is not a member of the organization
+     * @throws GitHubException
+     */
+    public function getOrganizationMembership(string $organization): OrganizationMembership
+    {
+        $path = '/user/memberships/orgs/' . PathSegment::login($organization, 'organization login');
+        return OrganizationMembership::fromArray($this->transport->fetchObject('GET', $path, $this->token));
+    }
+
+    /**
+     * Tells whether the token's user administers an account, such as an installation's: a "User" account
+     * must be the user, an "Organization" one needs the user's active admin membership (read:org scope).
+     * Both are compared by id, so a renamed or recycled login never matches; any other type is refused.
+     *
+     * @throws ApiException when GitHub refuses the check, with 403 when the organization restricts
+     *                      OAuth App access (not a "no": show it to the user)
+     * @throws GitHubException
+     */
+    public function canAdminister(Account $account): bool
+    {
+        if ($account->type === 'User') {
+            return $this->getAuthenticatedUser()->id === $account->id;
+        }
+        if (!$account->isOrganization()) {
+            return false;
+        }
+        try {
+            $membership = $this->getOrganizationMembership($account->login);
+        } catch (NotFoundException) {
+            return false;
+        }
+        return $membership->isActiveAdmin() && $membership->organization->id === $account->id;
     }
 
     /**
@@ -170,8 +209,9 @@ final class GitHubClient implements \JsonSerializable
 
     /**
      * Returns the installations of the App the user can access (GET /user/installations), with a user
-     * token issued by the GitHub App itself (its client ID and secret); GitHub answers 403 to an OAuth
-     * App token. Confirms that an "installation_id" received by the setup URL belongs to the user.
+     * token issued through the GitHub App itself (its client ID and secret, or user authorization
+     * requested during installation): an OAuth App token gets a 403, while canAdminister() works with
+     * any user token.
      *
      * @return list<Installation>
      * @throws GitHubException

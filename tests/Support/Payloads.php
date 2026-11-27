@@ -75,6 +75,23 @@ final class Payloads
     }
 
     /**
+     * Returns the authenticated user's active admin membership in the "acme" organization.
+     *
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    public static function membership(array $overrides = []): array
+    {
+        return array_replace([
+            'url' => 'https://api.github.com/orgs/acme/memberships/octo-example',
+            'state' => 'active',
+            'role' => 'admin',
+            'organization_url' => 'https://api.github.com/orgs/acme',
+            'organization' => self::without(self::account(), 'type'),
+        ], $overrides);
+    }
+
+    /**
      * @param array<string, mixed> $overrides
      * @return array<string, mixed>
      */

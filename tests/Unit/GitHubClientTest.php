@@ -157,7 +157,7 @@ final class GitHubClientTest extends TestCase
         $refusal = self::thrownBy(static fn () => new GitHubClient(self::TOKEN, $github->client)->getOrganizations('admin'));
 
         self::assertSame(UnexpectedResponseException::class, $refusal::class);
-        self::assertSame('Cannot build organization membership: field "role" is missing or is not a string.', $refusal->getMessage());
+        self::assertSame('Cannot build OrganizationMembership: field "role" is missing or is not a string.', $refusal->getMessage());
     }
 
     public function testAnUnknownOrganizationRoleIsRefusedBeforeAnyRequest(): void
@@ -168,6 +168,104 @@ final class GitHubClientTest extends TestCase
 
         self::assertSame(\InvalidArgumentException::class, $refusal::class);
         self::assertSame('The organization role must be "admin" or "member".', $refusal->getMessage());
+        self::assertSame(0, $github->requestCount());
+    }
+
+    public function testAnOrganizationMembershipIsReadByLogin(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::membership(['role' => 'member'])));
+
+        $membership = new GitHubClient(self::TOKEN, $github->client)->getOrganizationMembership('acme');
+
+        self::assertSame('member', $membership->role);
+        self::assertSame(2001, $membership->organization->id);
+        self::assertSame('https://api.github.com/user/memberships/orgs/acme', (string) $github->request()->getUri());
+    }
+
+    public function testTheMembershipOfANonMemberIsNotFound(): void
+    {
+        $client = new GitHubClient(self::TOKEN, new FakeGitHub(FakeGitHub::json(['message' => 'Not Found'], 404))->client);
+
+        $refusal = self::thrownBy(static fn () => $client->getOrganizationMembership('acme'));
+
+        self::assertSame(NotFoundException::class, $refusal::class);
+    }
+
+    /**
+     * @return array<string, array{int, bool}>
+     */
+    public static function userAccounts(): array
+    {
+        return [
+            'the signed-in user' => [1001, true],
+            'the same login with another id' => [1002, false],
+        ];
+    }
+
+    #[DataProvider('userAccounts')]
+    public function testAUserAccountIsAdministeredOnlyByTheUserWithItsId(int $accountId, bool $administered): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::user()));
+        $account = Account::fromArray(Payloads::account(['login' => 'octo-example', 'id' => $accountId, 'type' => 'User']));
+
+        $result = new GitHubClient(self::TOKEN, $github->client)->canAdminister($account);
+
+        self::assertSame($administered, $result);
+        self::assertSame('https://api.github.com/user', (string) $github->request()->getUri());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, bool}>
+     */
+    public static function organizationMemberships(): array
+    {
+        return [
+            'active admin' => [[], true],
+            'pending admin' => [['state' => 'pending'], false],
+            'active member' => [['role' => 'member'], false],
+            'the same login with another id' => [['organization' => Payloads::without(Payloads::account(['id' => 2999]), 'type')], false],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $membership
+     */
+    #[DataProvider('organizationMemberships')]
+    public function testAnOrganizationAccountNeedsAnActiveAdminMembershipOfThatId(array $membership, bool $administered): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::membership($membership)));
+
+        $result = new GitHubClient(self::TOKEN, $github->client)->canAdminister(Account::fromArray(Payloads::account()));
+
+        self::assertSame($administered, $result);
+        self::assertSame('https://api.github.com/user/memberships/orgs/acme', (string) $github->request()->getUri());
+    }
+
+    public function testANonMemberDoesNotAdministerTheOrganization(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['message' => 'Not Found'], 404));
+
+        self::assertFalse(new GitHubClient(self::TOKEN, $github->client)->canAdminister(Account::fromArray(Payloads::account())));
+    }
+
+    public function testARefusedOrganizationCheckPropagatesInsteadOfMeaningNo(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['message' => 'Although you appear to have the correct authorization credentials, the `acme` organization has enabled OAuth App access restrictions.'], 403));
+        $client = new GitHubClient(self::TOKEN, $github->client);
+
+        $refusal = self::thrownBy(static fn () => $client->canAdminister(Account::fromArray(Payloads::account())));
+
+        self::assertSame(ApiException::class, $refusal::class);
+        self::assertSame(403, $refusal->getStatusCode());
+    }
+
+    public function testAnAccountOfAnotherTypeIsNeverAdministered(): void
+    {
+        $github = new FakeGitHub();
+
+        $result = new GitHubClient(self::TOKEN, $github->client)->canAdminister(Account::fromArray(Payloads::account(['type' => 'Enterprise'])));
+
+        self::assertFalse($result);
         self::assertSame(0, $github->requestCount());
     }
 
@@ -501,6 +599,7 @@ final class GitHubClientTest extends TestCase
             'user profile login' => [static fn (GitHubClient $c) => $c->getUser('../admin'), $userLogin],
             'social accounts login' => [static fn (GitHubClient $c) => $c->getSocialAccounts('-octo'), $userLogin],
             'organization profile login' => [static fn (GitHubClient $c) => $c->getOrganization('acme/repos'), $organizationLogin],
+            'organization membership login' => [static fn (GitHubClient $c) => $c->getOrganizationMembership('../acme'), $organizationLogin],
             'organization repositories login' => [static fn (GitHubClient $c) => $c->getOrganizationRepositories(''), $organizationLogin],
             'repository owner' => [static fn (GitHubClient $c) => $c->getRepository('acme/x', 'widget'), $owner],
             'repository name' => [static fn (GitHubClient $c) => $c->getRepository('acme', '..'), $repository],
