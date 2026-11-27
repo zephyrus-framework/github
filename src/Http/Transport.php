@@ -331,7 +331,12 @@ final readonly class Transport
             throw new \InvalidArgumentException('An API path must start with "/".');
         }
         $url = self::API_URL . $path;
-        return $query === [] ? $url : $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        if ($query === []) {
+            return $url;
+        }
+        // GitHub documents "true" and "false"; http_build_query() would send 1 and 0.
+        $query = array_map(static fn (mixed $value): mixed => is_bool($value) ? ($value ? 'true' : 'false') : $value, $query);
+        return $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     private static function pathOf(string $url): string

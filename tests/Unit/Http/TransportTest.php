@@ -127,6 +127,15 @@ final class TransportTest extends TestCase
         self::assertSame(['title' => 'Broken build'], $github->sentJson());
     }
 
+    public function testBooleansInTheQueryAreSentAsTrueAndFalse(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json([]));
+
+        new Transport($github->client)->fetchJson('GET', '/repos/acme/widget/pulls', self::TOKEN, ['draft' => true, 'locked' => false, 'page' => 2]);
+
+        self::assertSame('draft=true&locked=false&page=2', $github->request()->getUri()->getQuery());
+    }
+
     public function testA404BecomesANotFoundExceptionNamingTheMethodPathAndGitHubMessage(): void
     {
         $github = new FakeGitHub(FakeGitHub::json(['message' => 'Not Found', 'documentation_url' => 'https://docs.github.com/rest'], 404));
