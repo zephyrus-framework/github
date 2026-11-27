@@ -23,8 +23,9 @@ use Zephyrus\GitHub\Model\User;
 
 /**
  * A GitHub REST API client bound to one token: a user's OAuth token or an App installation token.
- * Every method throws a GitHubException (an ApiException when GitHub refuses) and validates its
- * arguments before any request, throwing \InvalidArgumentException.
+ * Every method validates its arguments before any request (\InvalidArgumentException). A refusal from
+ * GitHub becomes an ApiException and a transport failure (any Guzzle exception) a GitHubException; an
+ * exception thrown by a custom handler or middleware of an injected client propagates unchanged.
  */
 final class GitHubClient implements \JsonSerializable
 {
@@ -132,7 +133,8 @@ final class GitHubClient implements \JsonSerializable
     }
 
     /**
-     * Returns the repositories the authenticated user can access (GET /user/repos, user token).
+     * Returns the repositories the authenticated user can access (GET /user/repos, user token). An
+     * installation token gets a 403 here: use getInstallationRepositories().
      *
      * @return list<Repository>
      * @throws GitHubException
