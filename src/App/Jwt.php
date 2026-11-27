@@ -30,7 +30,7 @@ final class Jwt
         $payload = [
             'iat' => $now->getTimestamp() - self::BACKDATE_SECONDS,
             'exp' => $now->getTimestamp() + self::LIFETIME_SECONDS,
-            'iss' => ctype_digit($configuration->appId) ? (int) $configuration->appId : $configuration->appId,
+            'iss' => preg_match('/^\d+\z/', $configuration->appId) === 1 ? (int) $configuration->appId : $configuration->appId,
         ];
         $signingInput = self::encode($header) . '.' . self::encode($payload);
         $key = openssl_pkey_get_private($configuration->privateKey, '');
