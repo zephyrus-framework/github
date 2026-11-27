@@ -114,7 +114,7 @@ final readonly class Transport
         ?array $json = null,
     ): ?array {
         $response = $this->send($method, $path, $token, $query, $json);
-        if ($response->getStatusCode() === 204 || trim((string) $response->getBody()) === '') {
+        if (trim((string) $response->getBody()) === '') {
             return null;
         }
         $body = self::decode($method, $path, $response);
