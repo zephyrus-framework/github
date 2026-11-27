@@ -386,6 +386,16 @@ final class TransportTest extends TestCase
         self::assertSame(UnexpectedResponseException::class, $failure::class);
     }
 
+    public function testAWrapperWithoutItsKeyIsRefusedNamingTheKey(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['total_count' => 0]));
+
+        $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchList('/user/installations', self::TOKEN, itemsKey: 'installations'));
+
+        self::assertSame(UnexpectedResponseException::class, $failure::class);
+        self::assertSame('GitHub API request GET /user/installations returned a body that is not an object holding a JSON array under "installations".', $failure->getMessage());
+    }
+
     public function testTheDefaultClientBoundsTimeAndFollowsRedirectsOnlyOverHttps(): void
     {
         $client = Transport::defaultClient();

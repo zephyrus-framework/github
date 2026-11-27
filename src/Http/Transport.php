@@ -368,7 +368,7 @@ final readonly class Transport
             $body = is_array($body) ? $body[$itemsKey] ?? null : null;
         }
         if (!is_array($body) || !array_is_list($body)) {
-            $shape = $itemsKey === null ? 'a JSON array' : sprintf('an object with a "%s" array', $itemsKey);
+            $shape = $itemsKey === null ? 'a JSON array' : sprintf('an object holding a JSON array under "%s"', $itemsKey);
             throw new UnexpectedResponseException(sprintf('GitHub API request GET %s returned a body that is not %s.', $path, $shape));
         }
         foreach ($body as $item) {
