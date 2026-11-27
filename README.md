@@ -58,7 +58,8 @@ is not set (`null` or `false`, what an undefined environment variable gives) and
 ```php
 session_start();
 
-$request = $oauth->createAuthorizationRequest(['read:user', 'user:email']);
+// read:org only when the application also links App installations (see canAdminister()).
+$request = $oauth->createAuthorizationRequest(['read:user', 'user:email', 'read:org']);
 $_SESSION['github_state'] = $request->state;
 $_SESSION['github_verifier'] = $request->codeVerifier;
 
@@ -231,7 +232,9 @@ try {
     if ($e->getStatusCode() !== 403) {
         throw $e;
     }
-    exit('Your organization restricts third-party access: ask an owner to approve this application.');
+    error_log($e->getMessage()); // GitHub's reason
+    exit('GitHub refused the check: ask an organization owner to approve this application'
+        . ' if your organization restricts third-party access.');
 }
 if (!$administers) {
     http_response_code(403);
@@ -240,10 +243,12 @@ if (!$administers) {
 ```
 
 `canAdminister()` works with any user token; an OAuth App token needs the `read:org` scope for an
-organization. A `User` account must be the signed-in user; an `Organization` account needs the
-user's active admin membership (`getOrganizationMembership()`), and a user who is not a member gets
-`false`. Both are compared by id, so a renamed or recycled login never matches. A 403 is not a
-"no": the organization restricts OAuth App access, and the user should hear about it.
+organization (ask for it at sign-in). Without it, GitHub may answer 404, which `canAdminister()`
+reads as "no": it fails closed. A `User` account must be the signed-in user; an `Organization`
+account needs the user's active admin membership (`getOrganizationMembership()`), and a user who is
+not a member gets `false`. Both are compared by id, so a renamed or recycled login never matches. A
+403 is not a "no": the organization may restrict OAuth App access, or the token may lack a
+permission. The exception message carries GitHub's reason: log it.
 
 `createInstallationRequest()` also returns a `state`, which GitHub sends back only when the install
 started from that link: use it to restore your own context (the page to return to), never as the
