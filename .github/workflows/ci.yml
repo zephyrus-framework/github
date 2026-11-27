@@ -29,7 +29,7 @@ jobs:
           coverage: none
 
       - name: Validate composer.json
-        run: composer validate --no-interaction
+        run: composer validate --strict --no-interaction
 
       - name: Install locked dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
