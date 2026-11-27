@@ -40,7 +40,7 @@ final readonly class Installation
             id: $read->int('id'),
             account: Account::fromArray($read->object('account')),
             repositorySelection: $read->string('repository_selection'),
-            permissions: Permissions::read(self::class, $read),
+            permissions: $read->stringMap('permissions'),
             suspendedAt: $read->optionalDate('suspended_at'),
             payload: $payload,
         );

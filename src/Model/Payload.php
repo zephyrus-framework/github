@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\Model;
 
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
+use Zephyrus\GitHub\Http\ErrorText;
 
 /**
  * Reads typed fields out of a decoded GitHub JSON object, refusing missing or mistyped ones.
@@ -43,6 +44,12 @@ final readonly class Payload
         return is_string($value) ? $value : throw $this->missing($field, 'a string');
     }
 
+    public function nonEmptyString(string $field): string
+    {
+        $value = $this->values[$field] ?? null;
+        return is_string($value) && $value !== '' ? $value : throw $this->missing($field, 'a non-empty string');
+    }
+
     public function bool(string $field): bool
     {
         $value = $this->values[$field] ?? null;
@@ -61,6 +68,26 @@ final readonly class Payload
     {
         $value = $this->values[$field] ?? null;
         return self::isObject($value) ? $value : throw $this->missing($field, 'an object');
+    }
+
+    /**
+     * Returns an object whose every value is a string, such as a permission map ("contents" => "read").
+     *
+     * @return array<string, string>
+     */
+    public function stringMap(string $field): array
+    {
+        $map = [];
+        foreach ($this->object($field) as $key => $value) {
+            $map[(string) $key] = is_string($value) ? $value : throw $this->missing($field . '.' . ErrorText::clean((string) $key), 'a string');
+        }
+        return $map;
+    }
+
+    public function optionalInt(string $field): ?int
+    {
+        $value = $this->values[$field] ?? null;
+        return $value === null || is_int($value) ? $value : throw $this->mistyped($field, 'an integer');
     }
 
     public function optionalString(string $field): ?string

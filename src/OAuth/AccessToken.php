@@ -36,21 +36,17 @@ final readonly class AccessToken implements \JsonSerializable
     public static function fromPayload(#[\SensitiveParameter] array $values, \DateTimeImmutable $now): self
     {
         $payload = new Payload(self::class, $values);
-        $token = $payload->string('access_token');
-        if ($token === '') {
-            throw new UnexpectedResponseException('Cannot build AccessToken: field "access_token" is missing or is not a string.');
-        }
         $scopes = array_values(array_filter(
             array_map('trim', explode(',', $payload->optionalString('scope') ?? '')),
             static fn (string $scope): bool => $scope !== '',
         ));
         return new self(
-            $token,
+            $payload->nonEmptyString('access_token'),
             $payload->optionalString('token_type') ?? 'bearer',
             $scopes,
             $payload->optionalString('refresh_token'),
-            self::expiry($values, 'expires_in', $now),
-            self::expiry($values, 'refresh_token_expires_in', $now),
+            self::expiry($payload->optionalInt('expires_in'), $now),
+            self::expiry($payload->optionalInt('refresh_token_expires_in'), $now),
         );
     }
 
@@ -77,18 +73,8 @@ final readonly class AccessToken implements \JsonSerializable
         return $this->__debugInfo();
     }
 
-    /**
-     * @param array<string, mixed> $values
-     */
-    private static function expiry(#[\SensitiveParameter] array $values, string $field, \DateTimeImmutable $now): ?\DateTimeImmutable
+    private static function expiry(?int $seconds, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
-        $seconds = $values[$field] ?? null;
-        if ($seconds === null) {
-            return null;
-        }
-        if (!is_int($seconds) || $seconds < 0) {
-            throw new UnexpectedResponseException(sprintf('Cannot build AccessToken: field "%s" is neither null nor a non-negative integer.', $field));
-        }
-        return $now->add(new \DateInterval(sprintf('PT%dS', $seconds)));
+        return $seconds === null ? null : $now->modify(sprintf('%+d seconds', $seconds));
     }
 }

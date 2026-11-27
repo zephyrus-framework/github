@@ -23,6 +23,7 @@ final class PayloadTest extends TestCase
         return [
             'integer given as a string' => ['int', '7', 'an integer'],
             'string given as an integer' => ['string', 7, 'a string'],
+            'empty string where one is required' => ['nonEmptyString', '', 'a non-empty string'],
             'boolean given as an integer' => ['bool', 1, 'a boolean'],
             'object given as a list' => ['object', ['a', 'b'], 'an object'],
             'date with a day that does not exist' => ['date', '2030-02-30T10:00:00Z', 'an ISO 8601 date'],
@@ -59,6 +60,23 @@ final class PayloadTest extends TestCase
         self::assertSame('Cannot build User: field "commit.sha" is missing or is not a string.', $refusal->getMessage());
     }
 
+    public function testAStringMapKeepsEveryKeyAndValue(): void
+    {
+        $payload = new Payload(User::class, ['permissions' => ['contents' => 'read', 'issues' => 'write']]);
+
+        self::assertSame(['contents' => 'read', 'issues' => 'write'], $payload->stringMap('permissions'));
+    }
+
+    public function testAStringMapNamesTheEntryThatIsNotAString(): void
+    {
+        $payload = new Payload(User::class, ['permissions' => ['contents' => 'read', "issues\nForged" => true]]);
+
+        $refusal = self::thrownBy(static fn () => $payload->stringMap('permissions'));
+
+        self::assertSame(UnexpectedResponseException::class, $refusal::class);
+        self::assertSame('Cannot build User: field "permissions.issues Forged" is missing or is not a string.', $refusal->getMessage());
+    }
+
     public function testAnIso8601DateInUtcIsParsed(): void
     {
         $date = new Payload(User::class, ['created_at' => '2030-01-15T10:00:00Z'])->date('created_at');
@@ -77,6 +95,7 @@ final class PayloadTest extends TestCase
 
         self::assertNull($payload->optionalString('bio'));
         self::assertNull($payload->optionalString('name'));
+        self::assertNull($payload->optionalInt('expires_in'));
         self::assertNull($payload->optionalBool('is_verified'));
         self::assertNull($payload->optionalDate('published_at'));
         self::assertNull($payload->optionalObject('author'));
@@ -89,6 +108,7 @@ final class PayloadTest extends TestCase
     {
         return [
             'string given as an integer' => ['optionalString', 7, 'a string'],
+            'integer given as a string' => ['optionalInt', '28800', 'an integer'],
             'boolean given as a string' => ['optionalBool', 'true', 'a boolean'],
             'date that is not one' => ['optionalDate', '15/01/2030', 'an ISO 8601 date'],
             'object given as a string' => ['optionalObject', 'octo', 'an object'],

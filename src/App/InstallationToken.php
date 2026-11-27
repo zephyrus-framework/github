@@ -37,7 +37,7 @@ final readonly class InstallationToken implements \JsonSerializable
         return new self(
             token: $read->string('token'),
             expiresAt: $read->date('expires_at'),
-            permissions: Permissions::read(self::class, $read),
+            permissions: $read->stringMap('permissions'),
             repositorySelection: $read->optionalString('repository_selection'),
             payload: $payload,
         );

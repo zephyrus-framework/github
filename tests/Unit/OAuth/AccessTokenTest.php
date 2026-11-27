@@ -58,15 +58,15 @@ final class AccessTokenTest extends TestCase
         $refusal = self::thrownBy(fn () => AccessToken::fromPayload(['access_token' => 'ghu_a', 'expires_in' => '28800'], $this->now()));
 
         self::assertSame(UnexpectedResponseException::class, $refusal::class);
-        self::assertSame('Cannot build AccessToken: field "expires_in" is neither null nor a non-negative integer.', $refusal->getMessage());
+        self::assertSame('Cannot build AccessToken: field "expires_in" is neither null nor an integer.', $refusal->getMessage());
     }
 
-    public function testAMissingTokenIsRefused(): void
+    public function testAnEmptyTokenIsRefused(): void
     {
         $refusal = self::thrownBy(fn () => AccessToken::fromPayload(['access_token' => ''], $this->now()));
 
         self::assertSame(UnexpectedResponseException::class, $refusal::class);
-        self::assertSame('Cannot build AccessToken: field "access_token" is missing or is not a string.', $refusal->getMessage());
+        self::assertSame('Cannot build AccessToken: field "access_token" is missing or is not a non-empty string.', $refusal->getMessage());
     }
 
     public function testARefusedPayloadKeepsItsTokensOutOfTheTraceArguments(): void
