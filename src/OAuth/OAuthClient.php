@@ -10,6 +10,7 @@ use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
 use Zephyrus\GitHub\Exception\OAuthException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
+use Zephyrus\GitHub\Http\Base64Url;
 use Zephyrus\GitHub\Http\ErrorText;
 use Zephyrus\GitHub\Http\SystemClock;
 use Zephyrus\GitHub\Http\Transport;
@@ -60,7 +61,7 @@ final class OAuthClient implements \JsonSerializable
             }
         }
         $state = State::generate();
-        $verifier = self::base64Url(random_bytes(32));
+        $verifier = Base64Url::encode(random_bytes(32));
         $query = [
             'client_id' => $this->configuration->clientId,
             'redirect_uri' => $this->configuration->redirectUri,
@@ -70,7 +71,7 @@ final class OAuthClient implements \JsonSerializable
         }
         $query += [
             'state' => $state,
-            'code_challenge' => self::base64Url(hash('sha256', $verifier, true)),
+            'code_challenge' => Base64Url::encode(hash('sha256', $verifier, true)),
             'code_challenge_method' => 'S256',
         ];
         $url = self::AUTHORIZE_URL . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
@@ -172,10 +173,5 @@ final class OAuthClient implements \JsonSerializable
         return in_array($error, self::INVALID_GRANT_ERRORS, true)
             ? new InvalidGrantException($message, $error)
             : new OAuthException($message, $error);
-    }
-
-    private static function base64Url(string $bytes): string
-    {
-        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 }

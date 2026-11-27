@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\App;
 
 use Zephyrus\GitHub\Exception\GitHubException;
+use Zephyrus\GitHub\Http\Base64Url;
 
 /**
  * Signs the RS256 JSON Web Token an App presents to authenticate as itself.
@@ -37,7 +38,7 @@ final class Jwt
         if ($key === false || !openssl_sign($signingInput, $signature, $key, OPENSSL_ALGO_SHA256)) {
             throw new GitHubException('Unable to sign the GitHub App JWT.');
         }
-        return $signingInput . '.' . self::base64Url($signature);
+        return $signingInput . '.' . Base64Url::encode($signature);
     }
 
     /**
@@ -45,11 +46,6 @@ final class Jwt
      */
     private static function encode(array $segment): string
     {
-        return self::base64Url(json_encode($segment, JSON_THROW_ON_ERROR));
-    }
-
-    private static function base64Url(string $bytes): string
-    {
-        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        return Base64Url::encode(json_encode($segment, JSON_THROW_ON_ERROR));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub;
 
 use Zephyrus\GitHub\Exception\InvalidStateException;
+use Zephyrus\GitHub\Http\Base64Url;
 
 /**
  * The anti-forgery state carried through an OAuth or App installation redirect.
@@ -20,7 +21,7 @@ final class State
      */
     public static function generate(): string
     {
-        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        return Base64Url::encode(random_bytes(32));
     }
 
     /**
