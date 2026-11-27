@@ -111,10 +111,10 @@ final class OAuthConfigurationTest extends TestCase
 
     public function testTheSecretIsMaskedWhenTheObjectIsDumped(): void
     {
-        $dump = print_r(new OAuthConfiguration('id', 'dump-me-not', self::URI), true);
+        $dump = print_r(new OAuthConfiguration('Iv1.example', 'dump-me-not', self::URI), true);
 
         self::assertStringNotContainsString('dump-me-not', $dump);
-        self::assertStringContainsString('id', $dump);
+        self::assertStringContainsString('Iv1.example', $dump);
     }
 
     public function testJsonEncodingMasksTheSecret(): void

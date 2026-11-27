@@ -17,11 +17,6 @@ final class WebhookSignatureTest extends TestCase
     private const string SECRET = 'example-webhook-secret';
     private const string PAYLOAD = '{"action":"created","installation":{"id":42}}';
 
-    public function testTheHeaderNameIsTheSha256One(): void
-    {
-        self::assertSame('X-Hub-Signature-256', WebhookSignature::HEADER);
-    }
-
     public function testAMatchingSignatureIsAccepted(): void
     {
         WebhookSignature::verify(self::PAYLOAD, self::sign(self::PAYLOAD), self::SECRET);

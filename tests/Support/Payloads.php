@@ -180,6 +180,35 @@ final class Payloads
     }
 
     /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    public static function installation(array $overrides = []): array
+    {
+        return array_replace([
+            'id' => 77,
+            'account' => self::account(),
+            'repository_selection' => 'selected',
+            'permissions' => ['contents' => 'read', 'issues' => 'write'],
+            'suspended_at' => null,
+        ], $overrides);
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    public static function installationToken(array $overrides = []): array
+    {
+        return array_replace([
+            'token' => 'ghs_exampleInstallationToken',
+            'expires_at' => '2030-03-17T17:50:00Z',
+            'permissions' => ['contents' => 'read'],
+            'repository_selection' => 'all',
+        ], $overrides);
+    }
+
+    /**
      * Returns the payload without the given fields.
      *
      * @param array<string, mixed> $payload

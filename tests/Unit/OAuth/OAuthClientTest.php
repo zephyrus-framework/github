@@ -6,7 +6,6 @@ namespace Zephyrus\GitHub\Tests\Unit\OAuth;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Clock\ClockInterface;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
 use Zephyrus\GitHub\Exception\OAuthException;
@@ -15,6 +14,7 @@ use Zephyrus\GitHub\OAuth\OAuthClient;
 use Zephyrus\GitHub\OAuth\OAuthConfiguration;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 use Zephyrus\GitHub\Tests\Support\FakeGitHub;
+use Zephyrus\GitHub\Tests\Support\FixedClock;
 use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class OAuthClientTest extends TestCase
@@ -30,16 +30,10 @@ final class OAuthClientTest extends TestCase
 
     private function client(?FakeGitHub $github = null): OAuthClient
     {
-        $clock = new class implements ClockInterface {
-            public function now(): \DateTimeImmutable
-            {
-                return new \DateTimeImmutable('2030-03-01T12:00:00Z');
-            }
-        };
         return new OAuthClient(
             new OAuthConfiguration('Iv1.example', self::SECRET, self::REDIRECT),
             ($github ?? new FakeGitHub())->client,
-            $clock,
+            FixedClock::at('2030-03-01T12:00:00Z'),
         );
     }
 

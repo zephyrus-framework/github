@@ -6,7 +6,6 @@ namespace Zephyrus\GitHub\Tests\Unit\App;
 
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use Psr\Clock\ClockInterface;
 use Zephyrus\GitHub\App\AppClient;
 use Zephyrus\GitHub\App\AppConfiguration;
 use Zephyrus\GitHub\Exception\ConfigurationException;
@@ -15,6 +14,8 @@ use Zephyrus\GitHub\Exception\UnauthorizedException;
 use Zephyrus\GitHub\State;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 use Zephyrus\GitHub\Tests\Support\FakeGitHub;
+use Zephyrus\GitHub\Tests\Support\FixedClock;
+use Zephyrus\GitHub\Tests\Support\Keys;
 use Zephyrus\GitHub\Tests\Support\Payloads;
 
 final class AppClientTest extends TestCase
@@ -24,11 +25,11 @@ final class AppClientTest extends TestCase
     private const int NOW = 1_900_000_000;
     private const string EXPIRES_AT = '2030-03-17T17:50:00Z';
 
-    private \DateTimeImmutable $now;
+    private FixedClock $clock;
 
     protected function setUp(): void
     {
-        $this->now = new \DateTimeImmutable('@' . self::NOW);
+        $this->clock = FixedClock::at('@' . self::NOW);
     }
 
     public function testTheJwtIsSignedWithTheAppKeyAndBackdatedOneMinute(): void
@@ -53,7 +54,7 @@ final class AppClientTest extends TestCase
     {
         $client = $this->client('1234');
         $first = self::decode($client->createJwt())[1];
-        $this->now = $this->now->modify('+100 seconds');
+        $this->clock->moveTo($this->clock->now()->modify('+100 seconds'));
 
         self::assertSame($first['exp'] + 100, self::decode($client->createJwt())[1]['exp']);
     }
@@ -93,7 +94,7 @@ final class AppClientTest extends TestCase
 
     public function testAnInstallationIsReadWithTheAppJwt(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::installationPayload()));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installation()));
 
         $installation = $this->client('1234', http: $github)->getInstallation(77);
 
@@ -106,7 +107,7 @@ final class AppClientTest extends TestCase
 
     public function testATokenWithoutNarrowingSendsNoBody(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201));
 
         $token = $this->client('1234', http: $github)->createInstallationToken(77);
 
@@ -119,7 +120,7 @@ final class AppClientTest extends TestCase
 
     public function testATokenIsNarrowedToTheGivenRepositoriesAndPermissions(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201), FakeGitHub::json(self::tokenPayload(), 201));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::installationToken(), 201));
         $client = $this->client('1234', http: $github);
 
         $client->createInstallationToken(77, ['widget'], ['contents' => 'read']);
@@ -131,7 +132,7 @@ final class AppClientTest extends TestCase
 
     public function testAFreshInstallationIsRetriedUntilGitHubKnowsIt(): void
     {
-        $github = new FakeGitHub(self::notFound(), self::notFound(), FakeGitHub::json(self::installationPayload()));
+        $github = new FakeGitHub(self::notFound(), self::notFound(), FakeGitHub::json(Payloads::installation()));
 
         $installation = $this->client('1234', http: $github)->getInstallation(77);
 
@@ -141,7 +142,7 @@ final class AppClientTest extends TestCase
 
     public function testAnInstallationTokenIsRetriedOnANotFound(): void
     {
-        $github = new FakeGitHub(self::notFound(), FakeGitHub::json(self::tokenPayload(), 201));
+        $github = new FakeGitHub(self::notFound(), FakeGitHub::json(Payloads::installationToken(), 201));
 
         $this->client('1234', http: $github)->createInstallationToken(77);
 
@@ -170,7 +171,7 @@ final class AppClientTest extends TestCase
 
     public function testAnUnauthorizedAnswerIsNotRetried(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(['message' => 'Bad credentials'], 401), FakeGitHub::json(self::installationPayload()));
+        $github = new FakeGitHub(FakeGitHub::json(['message' => 'Bad credentials'], 401), FakeGitHub::json(Payloads::installation()));
 
         $refusal = self::thrownBy(fn () => $this->client('1234', http: $github)->getInstallation(77));
 
@@ -193,7 +194,7 @@ final class AppClientTest extends TestCase
 
     public function testAnInstallationClientActsWithTheInstallationToken(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201), FakeGitHub::json(Payloads::user()));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::user()));
 
         $user = $this->client('1234', http: $github)->forInstallation(77)->getAuthenticatedUser();
 
@@ -204,11 +205,11 @@ final class AppClientTest extends TestCase
 
     public function testTheInstallationTokenIsReusedWhileItIsFarFromExpiry(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201), FakeGitHub::json(Payloads::user()), FakeGitHub::json(Payloads::user()));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::user()), FakeGitHub::json(Payloads::user()));
         $client = $this->client('1234', http: $github);
 
         $client->forInstallation(77)->getAuthenticatedUser();
-        $this->now = new \DateTimeImmutable(self::EXPIRES_AT)->modify('-301 seconds');
+        $this->clock->moveTo(new \DateTimeImmutable(self::EXPIRES_AT)->modify('-301 seconds'));
         $client->forInstallation(77)->getAuthenticatedUser();
 
         self::assertSame(3, $github->requestCount());
@@ -217,14 +218,14 @@ final class AppClientTest extends TestCase
     public function testTheInstallationTokenIsRenewedWithinFiveMinutesOfExpiry(): void
     {
         $github = new FakeGitHub(
-            FakeGitHub::json(self::tokenPayload(), 201),
-            FakeGitHub::json(self::tokenPayload(['token' => 'ghs_renewedToken']), 201),
+            FakeGitHub::json(Payloads::installationToken(), 201),
+            FakeGitHub::json(Payloads::installationToken(['token' => 'ghs_renewedToken']), 201),
             FakeGitHub::json(Payloads::user()),
         );
         $client = $this->client('1234', http: $github);
 
         $client->forInstallation(77);
-        $this->now = new \DateTimeImmutable(self::EXPIRES_AT)->modify('-300 seconds');
+        $this->clock->moveTo(new \DateTimeImmutable(self::EXPIRES_AT)->modify('-300 seconds'));
         $client->forInstallation(77)->getAuthenticatedUser();
 
         self::assertSame('Bearer ghs_renewedToken', $github->request(2)->getHeaderLine('Authorization'));
@@ -232,7 +233,7 @@ final class AppClientTest extends TestCase
 
     public function testEachInstallationHasItsOwnToken(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201), FakeGitHub::json(self::tokenPayload(), 201));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::installationToken(), 201));
         $client = $this->client('1234', http: $github);
 
         $client->forInstallation(77);
@@ -243,8 +244,8 @@ final class AppClientTest extends TestCase
 
     public function testTheUserAgentIsSentOnEveryRequest(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201), FakeGitHub::json(Payloads::user()));
-        $client = new AppClient(new AppConfiguration('1234', self::key()), $github->client, $this->clock(), 'example-app/2.0', []);
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::user()));
+        $client = new AppClient(new AppConfiguration('1234', Keys::appPrivateKey()), $github->client, $this->clock, 'example-app/2.0', []);
 
         $client->forInstallation(77)->getAuthenticatedUser();
 
@@ -254,7 +255,7 @@ final class AppClientTest extends TestCase
 
     public function testADumpNeverShowsAnInstallationToken(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201));
         $client = $this->client('1234', http: $github);
         $client->forInstallation(77);
 
@@ -269,7 +270,7 @@ final class AppClientTest extends TestCase
 
     public function testJsonEncodingMasksTheKeyAndTheCachedTokens(): void
     {
-        $client = $this->client('1234', http: new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201)));
+        $client = $this->client('1234', http: new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201)));
         $client->forInstallation(77);
 
         $json = json_encode($client, JSON_THROW_ON_ERROR);
@@ -283,70 +284,16 @@ final class AppClientTest extends TestCase
     private function client(string $appId, ?string $slug = null, ?FakeGitHub $http = null, array $delays = [0, 0, 0]): AppClient
     {
         return new AppClient(
-            new AppConfiguration($appId, self::key(), $slug),
+            new AppConfiguration($appId, Keys::appPrivateKey(), $slug),
             ($http ?? new FakeGitHub())->client,
-            $this->clock(),
+            $this->clock,
             installationRetryDelays: $delays,
         );
-    }
-
-    private function clock(): ClockInterface
-    {
-        $test = $this;
-
-        return new class ($test) implements ClockInterface {
-            public function __construct(private readonly AppClientTest $test)
-            {
-            }
-
-            public function now(): \DateTimeImmutable
-            {
-                return $this->test->currentTime();
-            }
-        };
-    }
-
-    public function currentTime(): \DateTimeImmutable
-    {
-        return $this->now;
-    }
-
-    private static function key(): string
-    {
-        return AppConfigurationTest::key();
     }
 
     private static function notFound(): Response
     {
         return FakeGitHub::json(['message' => 'Not Found'], 404);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function installationPayload(): array
-    {
-        return [
-            'id' => 77,
-            'account' => Payloads::account(),
-            'repository_selection' => 'selected',
-            'permissions' => ['contents' => 'read'],
-            'suspended_at' => null,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $overrides
-     * @return array<string, mixed>
-     */
-    private static function tokenPayload(array $overrides = []): array
-    {
-        return array_replace([
-            'token' => 'ghs_exampleInstallationToken',
-            'expires_at' => self::EXPIRES_AT,
-            'permissions' => ['contents' => 'read'],
-            'repository_selection' => 'all',
-        ], $overrides);
     }
 
     private static function bearer(\Psr\Http\Message\RequestInterface $request): string
@@ -377,7 +324,7 @@ final class AppClientTest extends TestCase
     private static function signatureIsValid(string $jwt): bool
     {
         [$header, $payload, $signature] = explode('.', $jwt);
-        $public = (string) file_get_contents(__DIR__ . '/../../Fixtures/app-key.pub.pem');
+        $public = Keys::appPublicKey();
 
         return openssl_verify($header . '.' . $payload, (string) base64_decode(strtr($signature, '-_', '+/')), $public, OPENSSL_ALGO_SHA256) === 1;
     }

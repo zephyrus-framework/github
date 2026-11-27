@@ -17,7 +17,7 @@ final class InstallationTest extends TestCase
 
     public function testAnInstallationIsBuiltFromGitHubsObject(): void
     {
-        $payload = self::installation(['suspended_at' => '2030-02-01T08:00:00Z']);
+        $payload = Payloads::installation(['suspended_at' => '2030-02-01T08:00:00Z']);
 
         $installation = Installation::fromArray($payload);
 
@@ -32,7 +32,7 @@ final class InstallationTest extends TestCase
 
     public function testAnActiveInstallationIsNotSuspended(): void
     {
-        $installation = Installation::fromArray(self::installation());
+        $installation = Installation::fromArray(Payloads::installation());
 
         self::assertNull($installation->suspendedAt);
         self::assertFalse($installation->isSuspended());
@@ -40,7 +40,7 @@ final class InstallationTest extends TestCase
 
     public function testAnInstallationWithoutAnAccountIsRefused(): void
     {
-        $refusal = self::thrownBy(static fn () => Installation::fromArray(Payloads::without(self::installation(), 'account')));
+        $refusal = self::thrownBy(static fn () => Installation::fromArray(Payloads::without(Payloads::installation(), 'account')));
 
         self::assertInstanceOf(UnexpectedResponseException::class, $refusal);
         self::assertSame('Cannot build Installation: field "account" is missing or is not an object.', $refusal->getMessage());
@@ -48,7 +48,7 @@ final class InstallationTest extends TestCase
 
     public function testAPermissionLevelThatIsNotAStringIsRefused(): void
     {
-        $refusal = self::thrownBy(static fn () => Installation::fromArray(self::installation(['permissions' => ['contents' => true]])));
+        $refusal = self::thrownBy(static fn () => Installation::fromArray(Payloads::installation(['permissions' => ['contents' => true]])));
 
         self::assertInstanceOf(UnexpectedResponseException::class, $refusal);
         self::assertSame('Cannot build Installation: field "permissions.contents" is missing or is not a string.', $refusal->getMessage());
@@ -56,7 +56,7 @@ final class InstallationTest extends TestCase
 
     public function testAnInstallationTokenIsBuiltFromGitHubsObject(): void
     {
-        $token = InstallationToken::fromArray(self::token());
+        $token = InstallationToken::fromArray(Payloads::installationToken());
 
         self::assertSame('ghs_exampleInstallationToken', $token->token);
         self::assertSame('2030-03-17T17:50:00+00:00', $token->expiresAt->format('c'));
@@ -66,14 +66,14 @@ final class InstallationTest extends TestCase
 
     public function testTheRepositorySelectionOfATokenIsOptional(): void
     {
-        $token = InstallationToken::fromArray(Payloads::without(self::token(), 'repository_selection'));
+        $token = InstallationToken::fromArray(Payloads::without(Payloads::installationToken(), 'repository_selection'));
 
         self::assertNull($token->repositorySelection);
     }
 
     public function testATokenWithoutAnExpiryIsRefused(): void
     {
-        $refusal = self::thrownBy(static fn () => InstallationToken::fromArray(Payloads::without(self::token(), 'expires_at')));
+        $refusal = self::thrownBy(static fn () => InstallationToken::fromArray(Payloads::without(Payloads::installationToken(), 'expires_at')));
 
         self::assertInstanceOf(UnexpectedResponseException::class, $refusal);
         self::assertSame('Cannot build InstallationToken: field "expires_at" is missing or is not an ISO 8601 date.', $refusal->getMessage());
@@ -81,7 +81,7 @@ final class InstallationTest extends TestCase
 
     public function testADumpNeverShowsTheToken(): void
     {
-        $token = InstallationToken::fromArray(self::token());
+        $token = InstallationToken::fromArray(Payloads::installationToken());
 
         ob_start();
         var_dump($token);
@@ -92,36 +92,8 @@ final class InstallationTest extends TestCase
 
     public function testJsonEncodingMasksTheToken(): void
     {
-        $encoded = json_decode(json_encode(InstallationToken::fromArray(self::token()), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $encoded = json_decode(json_encode(InstallationToken::fromArray(Payloads::installationToken()), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame('********', $encoded['token']);
-    }
-
-    /**
-     * @param array<string, mixed> $overrides
-     * @return array<string, mixed>
-     */
-    private static function installation(array $overrides = []): array
-    {
-        return array_replace([
-            'id' => 77,
-            'account' => Payloads::account(),
-            'repository_selection' => 'selected',
-            'permissions' => ['contents' => 'read', 'issues' => 'write'],
-            'suspended_at' => null,
-        ], $overrides);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function token(): array
-    {
-        return [
-            'token' => 'ghs_exampleInstallationToken',
-            'expires_at' => '2030-03-17T17:50:00Z',
-            'permissions' => ['contents' => 'read'],
-            'repository_selection' => 'all',
-        ];
     }
 }

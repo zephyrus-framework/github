@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\App\AppConfiguration;
 use Zephyrus\GitHub\Exception\ConfigurationException;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
+use Zephyrus\GitHub\Tests\Support\Keys;
 
 final class AppConfigurationTest extends TestCase
 {
@@ -16,16 +17,16 @@ final class AppConfigurationTest extends TestCase
 
     public function testAConfigurationIsBuiltFromAnArray(): void
     {
-        $configuration = AppConfiguration::fromArray(['app_id' => '1234', 'private_key' => self::key(), 'slug' => 'example-app']);
+        $configuration = AppConfiguration::fromArray(['app_id' => '1234', 'private_key' => Keys::appPrivateKey(), 'slug' => 'example-app']);
 
         self::assertSame('1234', $configuration->appId);
         self::assertSame('example-app', $configuration->slug);
-        self::assertSame(self::key(), $configuration->privateKey);
+        self::assertSame(Keys::appPrivateKey(), $configuration->privateKey);
     }
 
     public function testAnIntegerAppIdIsRead(): void
     {
-        $configuration = AppConfiguration::fromArray(['app_id' => 1234, 'private_key' => self::key()]);
+        $configuration = AppConfiguration::fromArray(['app_id' => 1234, 'private_key' => Keys::appPrivateKey()]);
 
         self::assertSame('1234', $configuration->appId);
         self::assertNull($configuration->slug);
@@ -33,18 +34,18 @@ final class AppConfigurationTest extends TestCase
 
     public function testLiteralBackslashNSequencesAreReadAsNewlines(): void
     {
-        $oneLine = str_replace("\n", '\n', trim(self::key()));
+        $oneLine = str_replace("\n", '\n', trim(Keys::appPrivateKey()));
 
         $configuration = new AppConfiguration('1234', '  ' . $oneLine . '  ');
 
-        self::assertSame(self::key(), $configuration->privateKey);
+        self::assertSame(Keys::appPrivateKey(), $configuration->privateKey);
     }
 
     public function testAKeyWithoutFinalNewlineGetsOne(): void
     {
-        $configuration = new AppConfiguration('1234', trim(self::key()));
+        $configuration = new AppConfiguration('1234', trim(Keys::appPrivateKey()));
 
-        self::assertSame(self::key(), $configuration->privateKey);
+        self::assertSame(Keys::appPrivateKey(), $configuration->privateKey);
     }
 
     /**
@@ -64,7 +65,7 @@ final class AppConfigurationTest extends TestCase
      */
     public static function refusedArrays(): array
     {
-        $key = self::key();
+        $key = Keys::appPrivateKey();
 
         return [
             'missing app_id' => [['private_key' => $key], 'The GitHub App configuration key "app_id" is required and cannot be empty.'],
@@ -101,40 +102,30 @@ final class AppConfigurationTest extends TestCase
     {
         return [
             'not a key' => ['not a key'],
-            'an elliptic curve key' => [self::fixture('ec-key.pem')],
-            'an encrypted key' => [self::fixture('encrypted-key.pem')],
-            'a truncated key' => [substr(self::key(), 0, 400)],
+            'an elliptic curve key' => [Keys::fixture('ec-key.pem')],
+            'an encrypted key' => [Keys::fixture('encrypted-key.pem')],
+            'a truncated key' => [substr(Keys::appPrivateKey(), 0, 400)],
         ];
     }
 
     public function testADumpNeverShowsTheKey(): void
     {
-        $configuration = new AppConfiguration('1234', self::key(), 'example-app');
+        $configuration = new AppConfiguration('1234', Keys::appPrivateKey(), 'example-app');
 
         ob_start();
         var_dump($configuration);
         $dumped = (string) ob_get_clean() . print_r($configuration, true);
 
         self::assertStringContainsString('1234', $dumped);
-        foreach (array_filter(explode("\n", self::key())) as $line) {
+        foreach (array_filter(explode("\n", Keys::appPrivateKey())) as $line) {
             self::assertStringNotContainsString($line, $dumped);
         }
     }
 
     public function testJsonEncodingMasksTheKey(): void
     {
-        $json = json_encode(new AppConfiguration('1234', self::key(), 'example-app'), JSON_THROW_ON_ERROR);
+        $json = json_encode(new AppConfiguration('1234', Keys::appPrivateKey(), 'example-app'), JSON_THROW_ON_ERROR);
 
         self::assertSame('{"appId":"1234","privateKey":"********","slug":"example-app"}', $json);
-    }
-
-    public static function key(): string
-    {
-        return self::fixture('app-key.pem');
-    }
-
-    private static function fixture(string $name): string
-    {
-        return (string) file_get_contents(__DIR__ . '/../../Fixtures/' . $name);
     }
 }
