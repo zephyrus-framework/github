@@ -1,0 +1,351 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Zephyrus\GitHub;
+
+use GuzzleHttp\ClientInterface;
+use Zephyrus\GitHub\Exception\ApiException;
+use Zephyrus\GitHub\Exception\GitHubException;
+use Zephyrus\GitHub\Http\PathSegment;
+use Zephyrus\GitHub\Http\Transport;
+use Zephyrus\GitHub\Model\Account;
+use Zephyrus\GitHub\Model\Branch;
+use Zephyrus\GitHub\Model\Email;
+use Zephyrus\GitHub\Model\Issue;
+use Zephyrus\GitHub\Model\Organization;
+use Zephyrus\GitHub\Model\Payload;
+use Zephyrus\GitHub\Model\Release;
+use Zephyrus\GitHub\Model\Repository;
+use Zephyrus\GitHub\Model\SocialAccount;
+use Zephyrus\GitHub\Model\User;
+
+/**
+ * A GitHub REST API client bound to one token: a user's OAuth token or an App installation token.
+ * Every method throws a GitHubException (an ApiException when GitHub refuses) and validates its
+ * arguments before any request, throwing \InvalidArgumentException.
+ */
+final class GitHubClient
+{
+    private const array ORGANIZATION_ROLES = ['admin', 'member'];
+
+    private readonly Transport $transport;
+
+    /**
+     * @param ?ClientInterface $http the Guzzle client to send through, a client with bounded timeouts when null
+     * @throws \InvalidArgumentException when the token or the User-Agent cannot travel in a header
+     */
+    public function __construct(
+        #[\SensitiveParameter] private readonly string $token,
+        ?ClientInterface $http = null,
+        string $userAgent = Transport::DEFAULT_USER_AGENT,
+    ) {
+        Transport::assertToken($token);
+        $this->transport = new Transport($http, $userAgent);
+    }
+
+    /**
+     * Returns the user the token belongs to (GET /user, user token).
+     *
+     * @throws GitHubException
+     */
+    public function getAuthenticatedUser(): User
+    {
+        return User::fromArray($this->transport->fetchObject('GET', '/user', $this->token));
+    }
+
+    /**
+     * Returns a user's public profile (GET /users/{login}, any token).
+     *
+     * @throws GitHubException
+     */
+    public function getUser(string $login): User
+    {
+        $path = '/users/' . PathSegment::login($login, 'user login');
+        return User::fromArray($this->transport->fetchObject('GET', $path, $this->token));
+    }
+
+    /**
+     * Returns the authenticated user's email addresses (GET /user/emails, user token with the user:email scope).
+     *
+     * @return list<Email>
+     * @throws GitHubException
+     */
+    public function getEmails(bool $verifiedOnly = true): array
+    {
+        $emails = array_map(Email::fromArray(...), $this->transport->fetchList('/user/emails', $this->token));
+        return $verifiedOnly ? array_values(array_filter($emails, static fn (Email $email): bool => $email->verified)) : $emails;
+    }
+
+    /**
+     * Returns the authenticated user's organizations (GET /user/orgs), or with a role, those where the
+     * user's active membership has that role (GET /user/memberships/orgs?state=active); user token
+     * with the read:org scope.
+     *
+     * @param ?string $role "admin" or "member"
+     * @return list<Account>
+     * @throws GitHubException
+     */
+    public function getOrganizations(?string $role = null): array
+    {
+        if ($role !== null && !in_array($role, self::ORGANIZATION_ROLES, true)) {
+            throw new \InvalidArgumentException('The organization role must be "admin" or "member".');
+        }
+        if ($role === null) {
+            return array_map(self::organizationAccount(...), $this->transport->fetchList('/user/orgs', $this->token));
+        }
+
+        $organizations = [];
+        foreach ($this->transport->fetchList('/user/memberships/orgs', $this->token, ['state' => 'active']) as $membership) {
+            $read = new Payload(Account::class, $membership);
+            if ($read->string('role') === $role) {
+                $organizations[] = self::organizationAccount($read->object('organization'));
+            }
+        }
+        return $organizations;
+    }
+
+    /**
+     * Returns an organization's profile (GET /orgs/{org}, any token).
+     *
+     * @throws GitHubException
+     */
+    public function getOrganization(string $login): Organization
+    {
+        $path = '/orgs/' . PathSegment::login($login, 'organization login');
+        return Organization::fromArray($this->transport->fetchObject('GET', $path, $this->token));
+    }
+
+    /**
+     * Returns the social accounts linked to a user's profile (GET /users/{login}/social_accounts, any token).
+     *
+     * @return list<SocialAccount>
+     * @throws GitHubException
+     */
+    public function getSocialAccounts(string $login): array
+    {
+        $path = sprintf('/users/%s/social_accounts', PathSegment::login($login, 'user login'));
+        return array_map(SocialAccount::fromArray(...), $this->transport->fetchList($path, $this->token));
+    }
+
+    /**
+     * Returns the repositories the authenticated user can access (GET /user/repos, user token).
+     *
+     * @return list<Repository>
+     * @throws GitHubException
+     */
+    public function getRepositories(): array
+    {
+        return array_map(Repository::fromArray(...), $this->transport->fetchList('/user/repos', $this->token));
+    }
+
+    /**
+     * Returns an organization's repositories visible to the token (GET /orgs/{org}/repos, any token).
+     *
+     * @return list<Repository>
+     * @throws GitHubException
+     */
+    public function getOrganizationRepositories(string $organization): array
+    {
+        $path = sprintf('/orgs/%s/repos', PathSegment::login($organization, 'organization login'));
+        return array_map(Repository::fromArray(...), $this->transport->fetchList($path, $this->token));
+    }
+
+    /**
+     * Returns the repositories an App installation can access (GET /installation/repositories, installation token).
+     *
+     * @return list<Repository>
+     * @throws GitHubException
+     */
+    public function getInstallationRepositories(): array
+    {
+        $items = $this->transport->fetchList('/installation/repositories', $this->token, itemsKey: 'repositories');
+        return array_map(Repository::fromArray(...), $items);
+    }
+
+    /**
+     * Returns a repository (GET /repos/{owner}/{repo}, a token that can read it).
+     *
+     * @throws GitHubException
+     */
+    public function getRepository(string $owner, string $repo): Repository
+    {
+        return Repository::fromArray($this->transport->fetchObject('GET', self::repositoryPath($owner, $repo), $this->token));
+    }
+
+    /**
+     * Returns every branch of a repository (GET /repos/{owner}/{repo}/branches, a token that can read it).
+     *
+     * @return list<Branch>
+     * @throws GitHubException
+     */
+    public function getBranches(string $owner, string $repo): array
+    {
+        $path = self::repositoryPath($owner, $repo) . '/branches';
+        return array_map(Branch::fromArray(...), $this->transport->fetchList($path, $this->token));
+    }
+
+    /**
+     * Returns every release of a repository (GET /repos/{owner}/{repo}/releases, a token that can read it).
+     *
+     * @return list<Release>
+     * @throws GitHubException
+     */
+    public function getReleases(string $owner, string $repo): array
+    {
+        $path = self::repositoryPath($owner, $repo) . '/releases';
+        return array_map(Release::fromArray(...), $this->transport->fetchList($path, $this->token));
+    }
+
+    /**
+     * Downloads a repository's ZIP archive at a ref into the given file, replacing it if it exists
+     * (GET /repos/{owner}/{repo}/zipball/{ref}, a token that can read the repository).
+     *
+     * @param string $targetFile the exact file to write, in an existing writable directory
+     * @throws GitHubException
+     */
+    public function downloadZipball(string $owner, string $repo, string $ref, string $targetFile): void
+    {
+        $path = self::repositoryPath($owner, $repo) . '/zipball/' . PathSegment::ref($ref);
+        $this->transport->download($path, $this->token, $targetFile);
+    }
+
+    /**
+     * Triggers a repository_dispatch event (POST /repos/{owner}/{repo}/dispatches, a token with write access to contents).
+     *
+     * @param array<string, mixed> $clientPayload sent as the event's client_payload object
+     * @throws GitHubException
+     */
+    public function dispatchRepositoryEvent(string $owner, string $repo, string $eventType, array $clientPayload = []): void
+    {
+        $path = self::repositoryPath($owner, $repo) . '/dispatches';
+        if (trim($eventType) === '') {
+            throw new \InvalidArgumentException('The repository dispatch event type must not be empty.');
+        }
+        $this->transport->send('POST', $path, $this->token, json: [
+            'event_type' => $eventType,
+            'client_payload' => (object) $clientPayload,
+        ]);
+    }
+
+    /**
+     * Opens an issue (POST /repos/{owner}/{repo}/issues, a token with write access to issues).
+     *
+     * @param list<string> $labels trimmed, empty ones dropped
+     * @throws GitHubException
+     */
+    public function createIssue(string $owner, string $repo, string $title, string $body = '', array $labels = []): Issue
+    {
+        $path = self::repositoryPath($owner, $repo) . '/issues';
+        if (trim($title) === '') {
+            throw new \InvalidArgumentException('The issue title must not be empty.');
+        }
+        $issue = ['title' => $title];
+        if ($body !== '') {
+            $issue['body'] = $body;
+        }
+        $labels = self::normalizedLabels($labels);
+        if ($labels !== []) {
+            $issue['labels'] = $labels;
+        }
+        return Issue::fromArray($this->transport->fetchObject('POST', $path, $this->token, json: $issue));
+    }
+
+    /**
+     * Adds labels to an issue, which emits an issues.labeled event
+     * (POST /repos/{owner}/{repo}/issues/{number}/labels, a token with write access to issues).
+     *
+     * @param list<string> $labels trimmed, empty ones dropped; at least one must remain
+     * @throws GitHubException
+     */
+    public function addIssueLabels(string $owner, string $repo, int $issueNumber, array $labels): void
+    {
+        $path = self::repositoryPath($owner, $repo);
+        if ($issueNumber < 1) {
+            throw new \InvalidArgumentException('The issue number must be a positive integer.');
+        }
+        $labels = self::normalizedLabels($labels);
+        if ($labels === []) {
+            throw new \InvalidArgumentException('At least one non-empty label is required.');
+        }
+        $this->transport->send('POST', sprintf('%s/issues/%d/labels', $path, $issueNumber), $this->token, json: ['labels' => $labels]);
+    }
+
+    /**
+     * Creates a label unless one with that name exists (POST /repos/{owner}/{repo}/labels, a token with
+     * write access to issues). Returns true when created, false when it already existed.
+     *
+     * @param string $color six hexadecimal digits, with or without a leading "#"
+     * @throws ApiException when GitHub refuses the label for any other reason
+     * @throws GitHubException
+     */
+    public function ensureLabel(string $owner, string $repo, string $name, string $color = 'ededed', string $description = ''): bool
+    {
+        $path = self::repositoryPath($owner, $repo) . '/labels';
+        $name = trim($name);
+        if ($name === '') {
+            throw new \InvalidArgumentException('The label name must not be empty.');
+        }
+        $color = str_starts_with($color, '#') ? substr($color, 1) : $color;
+        if (preg_match('/^[0-9A-Fa-f]{6}\z/', $color) !== 1) {
+            throw new \InvalidArgumentException('The label color must be six hexadecimal digits, with or without a leading "#".');
+        }
+        $label = ['name' => $name, 'color' => strtolower($color)];
+        if ($description !== '') {
+            $label['description'] = $description;
+        }
+
+        try {
+            $this->transport->send('POST', $path, $this->token, json: $label);
+            return true;
+        } catch (ApiException $e) {
+            if ($e->getStatusCode() === 422 && self::onlyAlreadyExists($e->getErrors())) {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function __debugInfo(): array
+    {
+        return ['token' => '[redacted]'];
+    }
+
+    private static function repositoryPath(string $owner, string $repo): string
+    {
+        return sprintf('/repos/%s/%s', PathSegment::login($owner, 'repository owner'), PathSegment::repository($repo));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private static function organizationAccount(array $payload): Account
+    {
+        return Account::fromArray($payload + ['type' => 'Organization']);
+    }
+
+    /**
+     * @param list<string> $labels
+     * @return list<string>
+     */
+    private static function normalizedLabels(array $labels): array
+    {
+        return array_values(array_filter(array_map(trim(...), $labels), static fn (string $label): bool => $label !== ''));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $errors
+     */
+    private static function onlyAlreadyExists(array $errors): bool
+    {
+        foreach ($errors as $error) {
+            if (($error['code'] ?? null) !== 'already_exists') {
+                return false;
+            }
+        }
+        return $errors !== [];
+    }
+}
