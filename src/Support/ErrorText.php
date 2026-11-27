@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Http;
+namespace Zephyrus\GitHub\Support;
 
 /**
  * Makes outside text safe to echo in an exception message: one line of valid UTF-8, at most 200 characters.

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\Model;
 
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
-use Zephyrus\GitHub\Http\ErrorText;
+use Zephyrus\GitHub\Support\ErrorText;
 
 /**
  * Reads typed fields out of a decoded GitHub JSON object, refusing missing or mistyped ones.

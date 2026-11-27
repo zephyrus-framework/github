@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Http;
+namespace Zephyrus\GitHub\Support;
 
 /**
  * Encodes bytes as base64url without padding (RFC 4648, section 5), as JWT and PKCE require.

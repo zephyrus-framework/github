@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Tests\Unit\Http;
+namespace Zephyrus\GitHub\Tests\Unit\Support;
 
 use PHPUnit\Framework\TestCase;
-use Zephyrus\GitHub\Http\SystemClock;
+use Zephyrus\GitHub\Support\SystemClock;
 
 final class SystemClockTest extends TestCase
 {

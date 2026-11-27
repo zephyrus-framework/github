@@ -10,9 +10,9 @@ use Zephyrus\GitHub\Exception\ConfigurationException;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\GitHubClient;
-use Zephyrus\GitHub\Http\SystemClock;
 use Zephyrus\GitHub\Http\Transport;
 use Zephyrus\GitHub\State;
+use Zephyrus\GitHub\Support\SystemClock;
 
 /**
  * Authenticates as a GitHub App: the installation link, the installation lookup and the

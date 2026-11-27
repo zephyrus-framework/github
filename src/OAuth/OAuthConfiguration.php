@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\OAuth;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
-use Zephyrus\GitHub\Http\ConfigurationArray;
+use Zephyrus\GitHub\Support\ConfigurationArray;
 
 /**
  * The credentials and callback URL of a GitHub OAuth application.

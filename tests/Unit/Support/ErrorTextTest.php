@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Tests\Unit\Http;
+namespace Zephyrus\GitHub\Tests\Unit\Support;
 
 use PHPUnit\Framework\TestCase;
-use Zephyrus\GitHub\Http\ErrorText;
+use Zephyrus\GitHub\Support\ErrorText;
 
 final class ErrorTextTest extends TestCase
 {

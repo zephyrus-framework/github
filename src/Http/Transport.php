@@ -16,6 +16,7 @@ use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\Exception\UnauthorizedException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
+use Zephyrus\GitHub\Support\ErrorText;
 
 /**
  * Performs every HTTP call of the package against the GitHub REST API.

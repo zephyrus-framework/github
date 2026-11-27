@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\App;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
-use Zephyrus\GitHub\Http\ConfigurationArray;
+use Zephyrus\GitHub\Support\ConfigurationArray;
 
 /**
  * The identity of a GitHub App: its App ID (or Client ID), its private key and, to build the

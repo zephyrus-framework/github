@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub;
 
 use Zephyrus\GitHub\Exception\InvalidStateException;
-use Zephyrus\GitHub\Http\Base64Url;
+use Zephyrus\GitHub\Support\Base64Url;
 
 /**
  * The anti-forgery state carried through an OAuth or App installation redirect.

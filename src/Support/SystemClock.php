@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Http;
+namespace Zephyrus\GitHub\Support;
 
 use Psr\Clock\ClockInterface;
 

@@ -12,11 +12,11 @@ use Zephyrus\GitHub\Exception\InvalidGrantException;
 use Zephyrus\GitHub\Exception\InvalidStateException;
 use Zephyrus\GitHub\Exception\OAuthException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
-use Zephyrus\GitHub\Http\Base64Url;
-use Zephyrus\GitHub\Http\ErrorText;
-use Zephyrus\GitHub\Http\SystemClock;
 use Zephyrus\GitHub\Http\Transport;
 use Zephyrus\GitHub\State;
+use Zephyrus\GitHub\Support\Base64Url;
+use Zephyrus\GitHub\Support\ErrorText;
+use Zephyrus\GitHub\Support\SystemClock;
 
 /**
  * GitHub's web application OAuth flow with PKCE. It never touches the session: the application stores

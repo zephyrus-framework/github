@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Zephyrus\GitHub\Tests\Unit\Http;
+namespace Zephyrus\GitHub\Tests\Unit\Support;
 
 use PHPUnit\Framework\TestCase;
-use Zephyrus\GitHub\Http\Base64Url;
+use Zephyrus\GitHub\Support\Base64Url;
 
 final class Base64UrlTest extends TestCase
 {

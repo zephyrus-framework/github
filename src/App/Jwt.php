@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\App;
 
 use Zephyrus\GitHub\Exception\GitHubException;
-use Zephyrus\GitHub\Http\Base64Url;
+use Zephyrus\GitHub\Support\Base64Url;
 
 /**
  * Signs the RS256 JSON Web Token an App presents to authenticate as itself.
