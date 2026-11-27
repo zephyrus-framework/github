@@ -10,6 +10,7 @@ use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
 use Zephyrus\GitHub\Exception\OAuthException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
+use Zephyrus\GitHub\Http\ErrorText;
 use Zephyrus\GitHub\Http\SystemClock;
 use Zephyrus\GitHub\Http\Transport;
 use Zephyrus\GitHub\State;
@@ -31,7 +32,6 @@ final class OAuthClient implements \JsonSerializable
 {
     private const string AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
     private const array INVALID_GRANT_ERRORS = ['bad_verification_code', 'bad_refresh_token', 'invalid_grant'];
-    private const int ERROR_TEXT_LIMIT = 200;
 
     private readonly Transport $transport;
     private readonly ClockInterface $clock;
@@ -164,20 +164,14 @@ final class OAuthClient implements \JsonSerializable
 
     private function refusal(string $error, mixed $description): OAuthException
     {
-        $error = self::clean($error);
-        $text = is_string($description) ? self::clean($description) : '';
+        $error = ErrorText::clean($error);
+        $text = is_string($description) ? ErrorText::clean($description) : '';
         $message = $text === ''
             ? sprintf('GitHub refused the OAuth token request: %s.', $error)
             : sprintf('GitHub refused the OAuth token request: %s (%s).', $error, $text);
         return in_array($error, self::INVALID_GRANT_ERRORS, true)
             ? new InvalidGrantException($message, $error)
             : new OAuthException($message, $error);
-    }
-
-    private static function clean(string $text): string
-    {
-        $text = trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $text) ?? '');
-        return mb_strimwidth($text, 0, self::ERROR_TEXT_LIMIT, '', 'UTF-8');
     }
 
     private static function base64Url(string $bytes): string

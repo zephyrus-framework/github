@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\OAuth;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
+use Zephyrus\GitHub\Http\ErrorText;
 
 /**
  * The credentials and callback URL of a GitHub OAuth application.
@@ -46,7 +47,7 @@ final readonly class OAuthConfiguration implements \JsonSerializable
             if (!in_array($key, self::KEYS, true)) {
                 throw new ConfigurationException(sprintf(
                     'The GitHub OAuth configuration key "%s" is unknown: expected %s.',
-                    preg_replace('/[\x00-\x1f\x7f]+/', ' ', (string) $key),
+                    ErrorText::clean((string) $key),
                     implode(', ', self::KEYS),
                 ));
             }

@@ -210,6 +210,7 @@ final class OAuthClientTest extends TestCase
             'invalid grant' => ['invalid_grant', '', InvalidGrantException::class, $prefix . 'invalid_grant.'],
             'bad credentials' => ['incorrect_client_credentials', 'The client_id and/or client_secret passed are incorrect.', OAuthException::class, $prefix . 'incorrect_client_credentials (The client_id and/or client_secret passed are incorrect.).'],
             'redirect mismatch' => ['redirect_uri_mismatch', "The redirect_uri\nis not valid", OAuthException::class, $prefix . 'redirect_uri_mismatch (The redirect_uri is not valid).'],
+            'long description' => ['redirect_uri_mismatch', str_repeat('a', 5000), OAuthException::class, $prefix . 'redirect_uri_mismatch (' . str_repeat('a', 200) . ').'],
         ];
     }
 

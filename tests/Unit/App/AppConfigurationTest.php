@@ -78,6 +78,7 @@ final class AppConfigurationTest extends TestCase
             'slug with an uppercase letter' => [['app_id' => '1', 'private_key' => $key, 'slug' => 'Example'], 'The GitHub App configuration key "slug" must be made of lowercase letters, digits and hyphens.'],
             'empty slug' => [['app_id' => '1', 'private_key' => $key, 'slug' => ''], 'The GitHub App configuration key "slug" must be made of lowercase letters, digits and hyphens.'],
             'unknown key' => [['app_id' => '1', 'private_key' => $key, 'secret' => 'x'], 'Unknown GitHub App configuration key "secret": expected one of "app_id", "private_key", "slug".'],
+            'unknown key with a line break' => [['app_id' => '1', 'private_key' => $key, "a\nForged: x" => 'x'], 'Unknown GitHub App configuration key "a Forged: x": expected one of "app_id", "private_key", "slug".'],
         ];
     }
 

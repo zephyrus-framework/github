@@ -457,7 +457,8 @@ needs Zephyrus, a global request or `$_SESSION`.
   redirect policy.
 - A downloaded archive is written only to the file you name: the body goes to a temporary file in
   the same directory and is renamed onto the target after a successful answer.
-- GitHub error text echoed in an exception is stripped of control characters and truncated.
+- Outside text echoed in an exception message (a GitHub error, an unknown configuration key) is
+  flattened to one line of valid UTF-8 and cut at 200 characters.
 - The App private key must be unencrypted PEM RSA. Provide it through the environment or a secret
   store, never in a committed file.
 

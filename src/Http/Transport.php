@@ -350,7 +350,7 @@ final readonly class Transport
     {
         // A URL in the reason may carry a query string: keep its scheme, host and path only.
         $reason = preg_replace('~(https?://[^\s?#]+)[?#]\S*~i', '$1', $e->getMessage()) ?? '';
-        $reason = self::singleLine($reason) ?? 'no reason given';
+        $reason = self::sentence($reason) ?? 'no reason given';
         $class = new \ReflectionClass($e)->getShortName();
         return sprintf('GitHub API request %s %s failed (%s): %s.', $method, $path, $class, $reason);
     }
@@ -358,7 +358,7 @@ final readonly class Transport
     private static function apiFailure(string $method, string $path, ResponseInterface $response): ApiException
     {
         $payload = self::errorPayload($response);
-        $message = is_string($payload['message'] ?? null) ? self::singleLine($payload['message']) : null;
+        $message = is_string($payload['message'] ?? null) ? self::sentence($payload['message']) : null;
         $errors = [];
         foreach (is_array($payload['errors'] ?? null) ? $payload['errors'] : [] as $error) {
             if (is_array($error)) {
@@ -395,9 +395,12 @@ final readonly class Transport
         return is_array($payload) ? $payload : [];
     }
 
-    private static function singleLine(string $text): ?string
+    /**
+     * Cleans outside text for a message that ends with its own full stop.
+     */
+    private static function sentence(string $text): ?string
     {
-        $text = rtrim(trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $text) ?? ''), '.');
+        $text = rtrim(ErrorText::clean($text), '. ');
         return $text === '' ? null : $text;
     }
 }

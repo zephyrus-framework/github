@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\App;
 
 use Zephyrus\GitHub\Exception\ConfigurationException;
+use Zephyrus\GitHub\Http\ErrorText;
 
 /**
  * The identity of a GitHub App: its App ID (or Client ID), its private key and, to build the
@@ -51,7 +52,7 @@ final readonly class AppConfiguration implements \JsonSerializable
         if ($unknown !== []) {
             throw new ConfigurationException(sprintf(
                 'Unknown GitHub App configuration key "%s": expected one of "%s".',
-                reset($unknown),
+                ErrorText::clean((string) reset($unknown)),
                 implode('", "', self::KEYS)
             ));
         }

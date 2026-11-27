@@ -203,6 +203,15 @@ final class TransportTest extends TestCase
         self::assertSame('GitHub API request GET /user failed with status 403: Must have admin rights. Forged: entry.', $failure->getMessage());
     }
 
+    public function testGitHubsMessageIsCutAt200Characters(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['message' => str_repeat('a', 5000)], 403));
+
+        $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('GET', '/user', self::TOKEN));
+
+        self::assertSame('GitHub API request GET /user failed with status 403: ' . str_repeat('a', 200) . '.', $failure->getMessage());
+    }
+
     public function testAnErrorThrownByAnInjectedClientIsMappedLikeAnAnswer(): void
     {
         $request = new Request('GET', 'https://api.github.com/user');
