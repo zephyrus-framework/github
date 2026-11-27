@@ -2,6 +2,7 @@
     "name": "zephyrus-framework/github",
     "description": "GitHub OAuth, GitHub Apps and REST API client for PHP 8.4, framework-free and made for Zephyrus applications.",
     "type": "library",
+    "keywords": ["github", "oauth", "github-app", "webhook", "pkce"],
     "license": "MIT",
     "authors": [
         {

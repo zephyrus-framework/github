@@ -488,15 +488,16 @@ $stack = HandlerStack::create(new MockHandler([
 ]));
 $stack->push(Middleware::history($history));
 
-$github = new GitHubClient('<token>', new Client(['handler' => $stack, 'http_errors' => false]));
+$github = new GitHubClient('<token>', new Client(['handler' => $stack]));
 $github->getAuthenticatedUser()->login; // "octo"
 $history[0]['request']->getUri()->getPath(); // "/user"
 ```
 
 Responses are consumed in order: the OAuth client sends one request per exchange, `forInstallation()`
-one request for the token, then your calls. Pass `new Client(['handler' => $stack, 'http_errors' =>
-false])` as in the example. For an `AppClient` test, give `installationRetryDelays: [0, 0]` so
-`awaitFreshInstall` does not sleep, and a PSR-20 clock of your own to control expiry.
+one request for the token, then your calls. The package turns Guzzle's `http_errors` off on every
+request, so a queued 4xx or 5xx `Response` reaches it as GitHub's answer. For an `AppClient` test,
+give `installationRetryDelays: [0, 0]` so `awaitFreshInstall` does not sleep, and a PSR-20 clock of
+your own to control expiry.
 
 ## Migrating from `ophelios/pulsar-oauth-github`
 
