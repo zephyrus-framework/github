@@ -86,7 +86,7 @@ final class OAuthClient
      * @throws UnexpectedResponseException when the answer carries no usable token
      * @throws GitHubException when the request cannot be sent
      */
-    public function exchangeCode(string $code, #[\SensitiveParameter] string $codeVerifier): AccessToken
+    public function exchangeCode(#[\SensitiveParameter] string $code, #[\SensitiveParameter] string $codeVerifier): AccessToken
     {
         if ($code === '' || $codeVerifier === '') {
             throw new \InvalidArgumentException('The authorization code and the code verifier must not be empty.');

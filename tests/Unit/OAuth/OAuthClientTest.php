@@ -301,7 +301,7 @@ final class OAuthClientTest extends TestCase
             $client->exchangeCode(self::CODE, self::VERIFIER);
         } catch (GitHubException $refusal) {
             self::assertNull($refusal->getPrevious());
-            foreach ([self::SECRET, self::VERIFIER] as $secret) {
+            foreach ([self::SECRET, self::CODE, self::VERIFIER] as $secret) {
                 self::assertStringNotContainsString($secret, self::traceOf($refusal));
             }
             return;

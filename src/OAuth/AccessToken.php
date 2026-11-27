@@ -33,7 +33,7 @@ final readonly class AccessToken
      * @throws UnexpectedResponseException when a field is missing or mistyped
      * @internal
      */
-    public static function fromPayload(array $values, \DateTimeImmutable $now): self
+    public static function fromPayload(#[\SensitiveParameter] array $values, \DateTimeImmutable $now): self
     {
         $payload = new Payload(self::class, $values);
         $token = $payload->string('access_token');
@@ -72,7 +72,7 @@ final readonly class AccessToken
     /**
      * @param array<string, mixed> $values
      */
-    private static function expiry(array $values, string $field, \DateTimeImmutable $now): ?\DateTimeImmutable
+    private static function expiry(#[\SensitiveParameter] array $values, string $field, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
         $seconds = $values[$field] ?? null;
         if ($seconds === null) {

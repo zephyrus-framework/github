@@ -8,10 +8,12 @@ use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\OAuth\AccessToken;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
+use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class AccessTokenTest extends TestCase
 {
     use CatchesThrowables;
+    use RecordsTraceArguments;
 
     private function now(): \DateTimeImmutable
     {
@@ -65,6 +67,17 @@ final class AccessTokenTest extends TestCase
 
         self::assertSame(UnexpectedResponseException::class, $refusal::class);
         self::assertSame('Cannot build AccessToken: field "access_token" is missing or is not a string.', $refusal->getMessage());
+    }
+
+    public function testARefusedPayloadKeepsItsTokensOutOfTheTraceArguments(): void
+    {
+        $now = $this->now();
+
+        $refusal = self::thrownBy(static fn () => AccessToken::fromPayload(['access_token' => 'secret-access', 'refresh_token' => 'secret-refresh', 'expires_in' => 'soon'], $now));
+
+        self::assertSame(UnexpectedResponseException::class, $refusal::class);
+        self::assertStringNotContainsString('secret-access', self::traceOf($refusal));
+        self::assertStringNotContainsString('secret-refresh', self::traceOf($refusal));
     }
 
     public function testTheTokensAreMaskedWhenTheObjectIsDumped(): void
