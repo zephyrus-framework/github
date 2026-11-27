@@ -27,6 +27,7 @@ final readonly class Transport
     public const string API_URL = 'https://api.github.com';
     public const string API_VERSION = '2022-11-28';
     public const string DEFAULT_USER_AGENT = 'zephyrus-framework/github';
+    public const string TOKEN_URL = 'https://github.com/login/oauth/access_token';
 
     private const int PAGE_SIZE = 100;
     private const int ERROR_BODY_LIMIT = 65536;
@@ -185,6 +186,40 @@ final readonly class Transport
                 unlink($temporary);
             }
         }
+    }
+
+    /**
+     * Posts form fields to the OAuth token endpoint, the only URL this method can reach, and returns
+     * the status with the decoded JSON body (empty when the body is not a JSON object). Redirects are
+     * not followed: the fields carry the client secret.
+     *
+     * @param array<string, string> $fields
+     * @return array{status: int, body: array<string, mixed>}
+     * @throws GitHubException when the request cannot be sent
+     */
+    public function postTokenForm(#[\SensitiveParameter] array $fields): array
+    {
+        $options = [
+            'headers' => ['Accept' => 'application/json', 'User-Agent' => $this->userAgent],
+            'form_params' => $fields,
+            'http_errors' => false,
+            'allow_redirects' => false,
+        ];
+        $path = self::pathOf(self::TOKEN_URL);
+        try {
+            $response = $this->http->request('POST', self::TOKEN_URL, $options);
+        } catch (GuzzleException $e) {
+            throw self::transportFailure('POST', $path, $e);
+        }
+        try {
+            $body = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            $body = [];
+        }
+        $isObject = is_array($body) && ($body === [] || !array_is_list($body));
+        /** @var array<string, mixed> $object */
+        $object = $isObject ? $body : [];
+        return ['status' => $response->getStatusCode(), 'body' => $object];
     }
 
     /**

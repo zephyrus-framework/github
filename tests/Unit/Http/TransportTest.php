@@ -333,4 +333,39 @@ final class TransportTest extends TestCase
         self::assertSame(['max' => 5, 'protocols' => ['https']], $client->getConfig('allow_redirects'));
     }
 
+
+    public function testTheTokenFormIsPostedToTheOneTokenEndpointWithoutFollowingRedirects(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['access_token' => 'gho_a']));
+
+        $answer = new Transport($github->client)->postTokenForm(['client_id' => 'id', 'code' => 'c o&de']);
+
+        $request = $github->request();
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('https://github.com/login/oauth/access_token', (string) $request->getUri());
+        self::assertSame('application/json', $request->getHeaderLine('Accept'));
+        self::assertSame('zephyrus-framework/github', $request->getHeaderLine('User-Agent'));
+        self::assertFalse($request->hasHeader('Authorization'));
+        self::assertSame('client_id=id&code=c+o%26de', (string) $request->getBody());
+        self::assertSame(['status' => 200, 'body' => ['access_token' => 'gho_a']], $answer);
+    }
+
+    public function testTheTokenAnswerKeepsItsStatusAndAnEmptyBodyWhenTheBodyIsNotAnObject(): void
+    {
+        $github = new FakeGitHub(new Response(500, [], 'gateway down'), FakeGitHub::json(['a', 'b'], 200));
+        $transport = new Transport($github->client);
+
+        self::assertSame(['status' => 500, 'body' => []], $transport->postTokenForm(['client_id' => 'id']));
+        self::assertSame(['status' => 200, 'body' => []], $transport->postTokenForm(['client_id' => 'id']));
+    }
+
+    public function testATokenTransportFailureNamesNoFormField(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::connectionFailure('https://github.com/login/oauth/access_token?client_secret=hunter2'));
+
+        $refusal = self::thrownBy(static fn () => new Transport($github->client)->postTokenForm(['client_secret' => 'hunter2']));
+
+        self::assertSame(GitHubException::class, $refusal::class);
+        self::assertSame('GitHub API request POST /login/oauth/access_token failed: cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
+    }
 }
