@@ -439,9 +439,9 @@ $github->request('PUT', '/repos/acme/widget/topics', json: ['names' => [...$topi
 Catch `ConfigurationException` where you build the configuration, `AuthorizationDeniedException`,
 `InvalidStateException` and `InvalidGrantException` in the OAuth callback,
 `InvalidSignatureException` in the webhook, and `UnauthorizedException` where a stored user token
-may have been revoked (ask the user to sign in again). Catch `GitHubException` for the rest. A plain `\InvalidArgumentException` from a client
-method means your code passed a bad argument. Messages never contain a token, a secret, a code or a
-private key.
+may have been revoked (ask the user to sign in again). Catch `GitHubException` for the rest. A
+plain `\InvalidArgumentException` from a client method means your code passed a bad argument.
+Messages never contain a token, a secret, a code or a private key.
 
 ## Using it in a Zephyrus application
 
@@ -494,8 +494,9 @@ $app = new AppClient($github->app());
 ```
 
 Zephyrus hands the nested keys over in camelCase (`clientId`), which `fromArray()` reads like the
-snake_case ones. An undefined environment variable reaches it as `null` and is refused as not set.
-A section may hold only `oauth`, only `app`, or both: build what you use.
+snake_case ones. An undefined environment variable reaches it as `null` and is refused as not set,
+except the optional `slug`, where `null` means no slug. A section may hold only `oauth`, only `app`,
+or both: build what you use.
 
 ## Testing your application
 
