@@ -75,7 +75,7 @@ final readonly class Transport
      *
      * @param string $path the API path, starting with "/"
      * @param array<string, scalar> $query
-     * @param ?array<string, mixed> $json the body, sent as JSON when not null
+     * @param ?array<array-key, mixed> $json the body, sent as JSON when not null
      * @throws ApiException when GitHub answers 400 or more
      * @throws UnexpectedResponseException when GitHub answers neither 2xx nor an error
      * @throws GitHubException when the request cannot be sent
@@ -89,6 +89,34 @@ final readonly class Transport
     ): ResponseInterface {
         $options = $json === null ? [] : ['json' => $json];
         return $this->dispatch($method, $this->apiUrl($path, $query), $token, $options);
+    }
+
+    /**
+     * Sends one API request and returns its decoded body: a JSON object or array, or null when the
+     * body is empty.
+     *
+     * @param string $path the API path, starting with "/"
+     * @param array<string, scalar> $query
+     * @param ?array<array-key, mixed> $json the body, sent as JSON when not null
+     * @return ?array<array-key, mixed>
+     * @throws GitHubException
+     */
+    public function fetchJson(
+        string $method,
+        string $path,
+        #[\SensitiveParameter] ?string $token,
+        array $query = [],
+        ?array $json = null,
+    ): ?array {
+        $response = $this->send($method, $path, $token, $query, $json);
+        if ($response->getStatusCode() === 204 || trim((string) $response->getBody()) === '') {
+            return null;
+        }
+        $body = self::decode($method, $path, $response);
+        if (!is_array($body)) {
+            throw new UnexpectedResponseException(sprintf('GitHub API request %s %s returned a body that is neither a JSON object nor a JSON array.', $method, $path));
+        }
+        return $body;
     }
 
     /**

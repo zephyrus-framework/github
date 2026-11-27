@@ -117,13 +117,13 @@ final class AppClient implements \JsonSerializable
     }
 
     /**
-     * Returns a client acting as the installation. Its token is created once and reused until it
-     * expires in less than 5 minutes. Never retried.
+     * Returns the installation's token, created once and reused until it expires in less than 5
+     * minutes. Never retried.
      *
      * @throws \InvalidArgumentException when the id is not positive
      * @throws GitHubException
      */
-    public function forInstallation(int $installationId): GitHubClient
+    public function getInstallationToken(int $installationId): InstallationToken
     {
         $token = $this->tokens[$installationId] ?? null;
         $renewAfter = $this->clock->now()->modify('+' . self::RENEWAL_MARGIN_SECONDS . ' seconds');
@@ -131,7 +131,18 @@ final class AppClient implements \JsonSerializable
             $token = $this->createInstallationToken($installationId);
             $this->tokens[$installationId] = $token;
         }
-        return new GitHubClient($token->token, $this->http, $this->userAgent);
+        return $token;
+    }
+
+    /**
+     * Returns a client acting as the installation, with the token getInstallationToken() returns.
+     *
+     * @throws \InvalidArgumentException when the id is not positive
+     * @throws GitHubException
+     */
+    public function forInstallation(int $installationId): GitHubClient
+    {
+        return new GitHubClient($this->getInstallationToken($installationId)->token, $this->http, $this->userAgent);
     }
 
     /**

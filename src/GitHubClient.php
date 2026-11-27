@@ -29,6 +29,7 @@ use Zephyrus\GitHub\Model\User;
 final class GitHubClient implements \JsonSerializable
 {
     private const array ORGANIZATION_ROLES = ['admin', 'member'];
+    private const array REQUEST_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
     private readonly Transport $transport;
 
@@ -320,6 +321,30 @@ final class GitHubClient implements \JsonSerializable
             }
             throw $e;
         }
+    }
+
+    /**
+     * Sends a request to any endpoint of api.github.com with this client's token, and returns the
+     * decoded JSON body, or null when the body is empty (a 204, for example).
+     *
+     * @param string $path the API path, starting with "/", with every segment built from data
+     *                     encoded by rawurlencode()
+     * @param array<string, scalar> $query
+     * @param ?array<array-key, mixed> $json the body, sent as JSON when not null
+     * @return ?array<array-key, mixed>
+     * @throws \InvalidArgumentException when the method or the path is invalid
+     * @throws GitHubException
+     */
+    public function request(string $method, string $path, array $query = [], ?array $json = null): ?array
+    {
+        $method = strtoupper($method);
+        if (!in_array($method, self::REQUEST_METHODS, true)) {
+            throw new \InvalidArgumentException('The HTTP method must be GET, HEAD, POST, PUT, PATCH or DELETE.');
+        }
+        if (preg_match('~^/[\x21-\x7e]*\z~', $path) !== 1 || strpbrk($path, '?#') !== false) {
+            throw new \InvalidArgumentException('An API path must start with "/" and contain only visible ASCII characters, without "?" or "#": pass the query as an array.');
+        }
+        return $this->transport->fetchJson($method, $path, $this->token, $query, $json);
     }
 
     /**

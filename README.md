@@ -269,7 +269,9 @@ foreach ($github->getInstallationRepositories() as $repository) {
 $github->createIssue('acme', 'widget', 'Dependencies are outdated', 'Please update.', ['maintenance']);
 ```
 
-Nothing is persisted: a new process asks GitHub for a new token.
+`getInstallationToken($installationId)` returns that cached `InstallationToken` itself (`->token`,
+`->expiresAt`), for a tool that needs the raw token. Nothing is persisted: a new process asks GitHub
+for a new token.
 
 ### Narrowing a token
 
@@ -345,6 +347,7 @@ the call fails. Lists are paginated for you.
 | `createIssue($owner, $repo, $title, $body = '', $labels = [])` | `POST /repos/{owner}/{repo}/issues` | Write access to issues |
 | `addIssueLabels($owner, $repo, $issueNumber, $labels)` | `POST /repos/{owner}/{repo}/issues/{number}/labels` | Write access to issues |
 | `ensureLabel($owner, $repo, $name, $color = 'ededed', $description = '')` | `POST /repos/{owner}/{repo}/labels` | Write access to issues |
+| `request($method, $path, $query = [], $json = null)` | Any endpoint of `api.github.com` | What the endpoint needs |
 
 "Any" means a user or installation token (public data). The App-level calls (`getInstallation()`,
 `createInstallationToken()`) belong to `AppClient` and use the App JWT. A token that lacks a scope
@@ -367,6 +370,16 @@ writable; it replaces an existing file, and the file it writes is readable by it
 
 ```php
 $github->downloadZipball('acme', 'widget', 'main', '/var/tmp/widget-main.zip');
+```
+
+`request()` reaches any other endpoint with the client's token, through the same transport and with
+the same exceptions. The path starts with `/` and holds only visible ASCII characters: encode every
+segment you build from data with `rawurlencode()`, and pass the query as an array. It returns the
+decoded JSON body, or `null` when the body is empty (a 204), and reads a single page.
+
+```php
+$topics = $github->request('GET', '/repos/acme/widget/topics')['names'] ?? [];
+$github->request('PUT', '/repos/acme/widget/topics', json: ['names' => [...$topics, 'oauth']]);
 ```
 
 ## Errors

@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\App\Installation;
 use Zephyrus\GitHub\Exception\ApiException;
+use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\GitHubClient;
 use Zephyrus\GitHub\Model\Account;
@@ -381,6 +382,89 @@ final class GitHubClientTest extends TestCase
         self::assertSame(422, $failure->getStatusCode());
     }
 
+    public function testARequestReachesAnyEndpointWithTheTokenAndReturnsTheDecodedBody(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['names' => ['php']]));
+
+        $body = new GitHubClient(self::TOKEN, $github->client)->request('GET', '/repos/acme/widget/topics', ['per_page' => 5]);
+
+        self::assertSame(['names' => ['php']], $body);
+        self::assertSame('GET', $github->request()->getMethod());
+        self::assertSame('https://api.github.com/repos/acme/widget/topics?per_page=5', (string) $github->request()->getUri());
+        self::assertSame('Bearer ' . self::TOKEN, $github->request()->getHeaderLine('Authorization'));
+    }
+
+    public function testARequestSendsItsJsonBodyAndReturnsAListAnswer(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json([['name' => 'bug']]));
+
+        $body = new GitHubClient(self::TOKEN, $github->client)->request('post', '/repos/acme/widget/issues/42/labels', json: ['bug']);
+
+        self::assertSame([['name' => 'bug']], $body);
+        self::assertSame('POST', $github->request()->getMethod());
+        self::assertSame(['bug'], $github->sentJson());
+    }
+
+    /**
+     * @return array<string, array{Response}>
+     */
+    public static function emptyAnswers(): array
+    {
+        return [
+            'no content' => [new Response(204)],
+            'an empty body' => [new Response(200, [], ' ')],
+        ];
+    }
+
+    #[DataProvider('emptyAnswers')]
+    public function testARequestAnsweredWithAnEmptyBodyReturnsNull(Response $answer): void
+    {
+        $github = new FakeGitHub($answer);
+
+        self::assertNull(new GitHubClient(self::TOKEN, $github->client)->request('DELETE', '/repos/acme/widget/subscription'));
+    }
+
+    public function testARequestAnsweredWithAJsonScalarIsUnexpected(): void
+    {
+        $client = new GitHubClient(self::TOKEN, new FakeGitHub(FakeGitHub::json('pong'))->client);
+
+        $refusal = self::thrownBy(static fn () => $client->request('GET', '/zen'));
+
+        self::assertSame(UnexpectedResponseException::class, $refusal::class);
+        self::assertSame('GitHub API request GET /zen returned a body that is neither a JSON object nor a JSON array.', $refusal->getMessage());
+    }
+
+    public function testARequestRefusedByGitHubThrowsLikeAnyOtherCall(): void
+    {
+        $client = new GitHubClient(self::TOKEN, new FakeGitHub(FakeGitHub::json(['message' => 'Not Found'], 404))->client);
+
+        $refusal = self::thrownBy(static fn () => $client->request('GET', '/repos/acme/secret'));
+
+        self::assertSame(NotFoundException::class, $refusal::class);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function hostLookalikePaths(): array
+    {
+        return [
+            'a protocol-relative path' => ['//example.com/user'],
+            'a path with userinfo' => ['/@example.com/user'],
+        ];
+    }
+
+    #[DataProvider('hostLookalikePaths')]
+    public function testARequestPathNeverLeavesTheApiHost(string $path): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json([]));
+
+        new GitHubClient(self::TOKEN, $github->client)->request('GET', $path);
+
+        self::assertSame('api.github.com', $github->request()->getUri()->getHost());
+        self::assertSame($path, $github->request()->getUri()->getPath());
+    }
+
     /**
      * @return array<string, array{\Closure(GitHubClient): mixed, string}>
      */
@@ -391,6 +475,8 @@ final class GitHubClientTest extends TestCase
         $userLogin = 'The user login must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.';
         $organizationLogin = 'The organization login must be 1 to 39 ASCII letters, digits or hyphens, and cannot start or end with a hyphen.';
         $ref = 'The git ref must be 1 to 255 bytes of UTF-8 without whitespace or control characters, and cannot have an empty, "." or ".." segment between slashes.';
+        $method = 'The HTTP method must be GET, HEAD, POST, PUT, PATCH or DELETE.';
+        $path = 'An API path must start with "/" and contain only visible ASCII characters, without "?" or "#": pass the query as an array.';
 
         return [
             'user profile login' => [static fn (GitHubClient $c) => $c->getUser('../admin'), $userLogin],
@@ -413,6 +499,14 @@ final class GitHubClientTest extends TestCase
             'label name' => [static fn (GitHubClient $c) => $c->ensureLabel('acme', 'widget', '   '), 'The label name must not be empty.'],
             'label color too short' => [static fn (GitHubClient $c) => $c->ensureLabel('acme', 'widget', 'triage', '#fff'), 'The label color must be six hexadecimal digits, with or without a leading "#".'],
             'label color not hexadecimal' => [static fn (GitHubClient $c) => $c->ensureLabel('acme', 'widget', 'triage', 'green1'), 'The label color must be six hexadecimal digits, with or without a leading "#".'],
+            'request method' => [static fn (GitHubClient $c) => $c->request('TRACE', '/user'), $method],
+            'request method with a line break' => [static fn (GitHubClient $c) => $c->request("GET\r\nX-Injected: 1", '/user'), $method],
+            'request absolute url' => [static fn (GitHubClient $c) => $c->request('GET', 'https://example.com/user'), $path],
+            'request empty path' => [static fn (GitHubClient $c) => $c->request('GET', ''), $path],
+            'request path with a query' => [static fn (GitHubClient $c) => $c->request('GET', '/search/issues?q=widget'), $path],
+            'request path with a fragment' => [static fn (GitHubClient $c) => $c->request('GET', '/repos/acme/widget#readme'), $path],
+            'request path with a space' => [static fn (GitHubClient $c) => $c->request('GET', '/repos/acme/wid get'), $path],
+            'request path with DEL' => [static fn (GitHubClient $c) => $c->request('GET', "/repos/acme/widget\x7f"), $path],
         ];
     }
 

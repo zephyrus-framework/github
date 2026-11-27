@@ -178,6 +178,7 @@ final class AppClientTest extends TestCase
     {
         return [
             'a new token' => [static fn (AppClient $client) => $client->createInstallationToken(77)],
+            'the cached token' => [static fn (AppClient $client) => $client->getInstallationToken(77)],
             'an installation client' => [static fn (AppClient $client) => $client->forInstallation(77)],
         ];
     }
@@ -202,7 +203,7 @@ final class AppClientTest extends TestCase
         $github = new FakeGitHub();
         $client = $this->client('1234', http: $github);
 
-        foreach ([static fn () => $client->getInstallation(0), static fn () => $client->createInstallationToken(-1), static fn () => $client->forInstallation(0)] as $call) {
+        foreach ([static fn () => $client->getInstallation(0), static fn () => $client->createInstallationToken(-1), static fn () => $client->getInstallationToken(0), static fn () => $client->forInstallation(0)] as $call) {
             $refusal = self::thrownBy($call);
             self::assertSame(\InvalidArgumentException::class, $refusal::class);
             self::assertSame('The installation id must be a positive integer.', $refusal->getMessage());
@@ -223,14 +224,15 @@ final class AppClientTest extends TestCase
 
     public function testTheInstallationTokenIsReusedWhileItIsFarFromExpiry(): void
     {
-        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::user()), FakeGitHub::json(Payloads::user()));
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201));
         $client = $this->client('1234', http: $github);
 
-        $client->forInstallation(77)->getAuthenticatedUser();
+        $first = $client->getInstallationToken(77);
         $this->clock->moveTo(new \DateTimeImmutable(self::EXPIRES_AT)->modify('-301 seconds'));
-        $client->forInstallation(77)->getAuthenticatedUser();
+        $second = $client->getInstallationToken(77);
 
-        self::assertSame(3, $github->requestCount());
+        self::assertSame($first, $second);
+        self::assertSame(1, $github->requestCount());
     }
 
     public function testTheInstallationTokenIsRenewedWithinFiveMinutesOfExpiry(): void
@@ -238,15 +240,13 @@ final class AppClientTest extends TestCase
         $github = new FakeGitHub(
             FakeGitHub::json(Payloads::installationToken(), 201),
             FakeGitHub::json(Payloads::installationToken(['token' => 'ghs_renewedToken']), 201),
-            FakeGitHub::json(Payloads::user()),
         );
         $client = $this->client('1234', http: $github);
 
-        $client->forInstallation(77);
+        $client->getInstallationToken(77);
         $this->clock->moveTo(new \DateTimeImmutable(self::EXPIRES_AT)->modify('-300 seconds'));
-        $client->forInstallation(77)->getAuthenticatedUser();
 
-        self::assertSame('Bearer ghs_renewedToken', $github->request(2)->getHeaderLine('Authorization'));
+        self::assertSame('ghs_renewedToken', $client->getInstallationToken(77)->token);
     }
 
     public function testEachInstallationHasItsOwnToken(): void
@@ -254,10 +254,27 @@ final class AppClientTest extends TestCase
         $github = new FakeGitHub(FakeGitHub::json(Payloads::installationToken(), 201), FakeGitHub::json(Payloads::installationToken(), 201));
         $client = $this->client('1234', http: $github);
 
-        $client->forInstallation(77);
-        $client->forInstallation(78);
+        $client->getInstallationToken(77);
+        $client->getInstallationToken(78);
 
         self::assertSame('https://api.github.com/app/installations/78/access_tokens', (string) $github->request(1)->getUri());
+    }
+
+    public function testAnInstallationClientUsesTheCachedToken(): void
+    {
+        $github = new FakeGitHub(
+            FakeGitHub::json(Payloads::installationToken(), 201),
+            FakeGitHub::json(Payloads::user()),
+            FakeGitHub::json(Payloads::installationToken(['token' => 'ghs_secondToken']), 201),
+        );
+        $client = $this->client('1234', http: $github);
+        $this->clock->moveTo(new \DateTimeImmutable(self::EXPIRES_AT)->modify('-1 hour'));
+
+        $client->getInstallationToken(77);
+        $client->forInstallation(77)->getAuthenticatedUser();
+
+        self::assertSame(2, $github->requestCount());
+        self::assertSame('Bearer ghs_exampleInstallationToken', $github->request(1)->getHeaderLine('Authorization'));
     }
 
     public function testTheUserAgentIsSentOnEveryRequest(): void
