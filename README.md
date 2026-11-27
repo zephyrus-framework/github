@@ -21,9 +21,10 @@ applications, but it installs and runs beside any other framework or none.
 composer require zephyrus-framework/github
 ```
 
-Every client takes an optional Guzzle `ClientInterface` and a `User-Agent`; the OAuth and App clients
-also take an optional PSR-20 clock. Without a Guzzle client, the package builds one with a 15 second
-timeout, a 5 second connect timeout and at most 5 redirects, https only.
+Every client takes an optional Guzzle `ClientInterface` and an optional `User-Agent` (`null` sends
+`zephyrus-framework/github`); the OAuth and App clients also take an optional PSR-20 clock. Without
+a Guzzle client, the package builds one with a 15 second timeout, a 5 second connect timeout and at
+most 5 redirects, https only.
 
 ## Sign in with GitHub (OAuth)
 

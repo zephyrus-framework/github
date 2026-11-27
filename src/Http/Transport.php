@@ -33,15 +33,19 @@ final readonly class Transport
     private const int ERROR_BODY_LIMIT = 65536;
 
     private ClientInterface $http;
+    private string $userAgent;
 
     /**
      * @param ?ClientInterface $http the Guzzle client to send through, the default client when null
+     * @param ?string $userAgent the User-Agent header, the package name when null
      */
-    public function __construct(?ClientInterface $http = null, private string $userAgent = self::DEFAULT_USER_AGENT)
+    public function __construct(?ClientInterface $http = null, ?string $userAgent = null)
     {
+        $userAgent ??= self::DEFAULT_USER_AGENT;
         if (trim($userAgent) === '' || preg_match('/[\x00-\x1f\x7f]/', $userAgent) === 1) {
             throw new \InvalidArgumentException('The User-Agent must be a non-empty string without control characters.');
         }
+        $this->userAgent = $userAgent;
         $this->http = $http ?? self::defaultClient();
     }
 

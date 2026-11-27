@@ -32,14 +32,16 @@ final class AppClient implements \JsonSerializable
     /**
      * @param ?ClientInterface $http the Guzzle client to send through, a client with bounded timeouts when null
      * @param ?ClockInterface $clock the time source, the system clock (UTC) when null
+     * @param ?string $userAgent the User-Agent header, "zephyrus-framework/github" when null
      * @param list<int> $installationRetryDelays milliseconds to wait before each retry of a 404 when
      *                                         getInstallation() awaits a fresh install
+     * @throws \InvalidArgumentException when the User-Agent cannot travel in a header
      */
     public function __construct(
         private readonly AppConfiguration $configuration,
         ?ClientInterface $http = null,
         ?ClockInterface $clock = null,
-        private readonly string $userAgent = Transport::DEFAULT_USER_AGENT,
+        private readonly ?string $userAgent = null,
         private readonly array $installationRetryDelays = [500, 1500],
     ) {
         $this->http = $http ?? Transport::defaultClient();

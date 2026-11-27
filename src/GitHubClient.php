@@ -35,12 +35,13 @@ final class GitHubClient implements \JsonSerializable
 
     /**
      * @param ?ClientInterface $http the Guzzle client to send through, a client with bounded timeouts when null
+     * @param ?string $userAgent the User-Agent header, "zephyrus-framework/github" when null
      * @throws \InvalidArgumentException when the token or the User-Agent cannot travel in a header
      */
     public function __construct(
         #[\SensitiveParameter] private readonly string $token,
         ?ClientInterface $http = null,
-        string $userAgent = Transport::DEFAULT_USER_AGENT,
+        ?string $userAgent = null,
     ) {
         Transport::assertToken($token);
         $this->transport = new Transport($http, $userAgent);

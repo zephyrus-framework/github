@@ -71,6 +71,15 @@ final class GitHubClientTest extends TestCase
         self::assertSame('example-app/2.0', $github->request()->getHeaderLine('User-Agent'));
     }
 
+    public function testANullUserAgentSendsThePackageName(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(Payloads::user()));
+
+        new GitHubClient(self::TOKEN, $github->client, null)->getAuthenticatedUser();
+
+        self::assertSame('zephyrus-framework/github', $github->request()->getHeaderLine('User-Agent'));
+    }
+
     public function testAUserProfileIsReadByLogin(): void
     {
         $github = new FakeGitHub(FakeGitHub::json(Payloads::user()));

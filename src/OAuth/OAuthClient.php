@@ -30,11 +30,17 @@ final class OAuthClient implements \JsonSerializable
     private readonly Transport $transport;
     private readonly ClockInterface $clock;
 
+    /**
+     * @param ?ClientInterface $http the Guzzle client to send through, a client with bounded timeouts when null
+     * @param ?ClockInterface $clock the time source, the system clock (UTC) when null
+     * @param ?string $userAgent the User-Agent header, "zephyrus-framework/github" when null
+     * @throws \InvalidArgumentException when the User-Agent cannot travel in a header
+     */
     public function __construct(
         private readonly OAuthConfiguration $configuration,
         ?ClientInterface $http = null,
         ?ClockInterface $clock = null,
-        string $userAgent = Transport::DEFAULT_USER_AGENT,
+        ?string $userAgent = null,
     ) {
         $this->transport = new Transport($http, $userAgent);
         $this->clock = $clock ?? new SystemClock();
