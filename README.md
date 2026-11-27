@@ -101,6 +101,7 @@ try {
     exit;
 }
 
+session_regenerate_id(true); // a session id chosen by the client must not outlive the sign-in
 $_SESSION['github_user'] = $user->toArray();
 $_SESSION['github_token'] = $token->token;
 ```
@@ -189,22 +190,24 @@ exit;
 // or "request" when a member asked an organization owner to approve the App.
 // A redirect started on GitHub carries no state: the ownership check below is what makes a forged
 // "installation_id" harmless.
-session_start();
-$userToken = $_SESSION['github_token'] ?? null;
-if (!is_string($userToken)) {
-    header('Location: /login/github');
-    exit;
-}
-
 $setupAction = $_GET['setup_action'] ?? null;
 if ($setupAction === 'request') {
     exit('Your request is waiting for approval by an organization owner.');
 }
+
+session_start();
+$userToken = $_SESSION['github_token'] ?? null;
+if (!is_string($userToken)) {
+    // Remember this setup URL in the session to resume the installation after the sign-in.
+    header('Location: /login/github');
+    exit;
+}
+
 $installationId = $_GET['installation_id'] ?? null;
 if (!in_array($setupAction, ['install', 'update'], true)
     || !is_string($installationId) || preg_match('/^[1-9][0-9]*\z/', $installationId) !== 1) {
     http_response_code(400);
-    exit;
+    exit('This setup link is incomplete.');
 }
 $installationId = (int) $installationId;
 ```
@@ -217,6 +220,7 @@ administers the installation's account:
 ```php
 use Zephyrus\GitHub\Exception\ApiException;
 use Zephyrus\GitHub\Exception\NotFoundException;
+use Zephyrus\GitHub\Exception\UnauthorizedException;
 use Zephyrus\GitHub\GitHubClient;
 
 try {
@@ -228,17 +232,21 @@ try {
 $github = new GitHubClient($userToken);
 try {
     $administers = $github->canAdminister($installation->account);
+} catch (UnauthorizedException) {
+    header('Location: /login/github'); // the user token was revoked or has expired
+    exit;
 } catch (ApiException $e) {
     if ($e->getStatusCode() !== 403) {
         throw $e;
     }
     error_log($e->getMessage()); // GitHub's reason
+    http_response_code(403);
     exit('GitHub refused the check: ask an organization owner to approve this application'
         . ' if your organization restricts third-party access.');
 }
 if (!$administers) {
     http_response_code(403);
-    exit;
+    exit('Only an owner of this GitHub account can link it.');
 }
 ```
 
@@ -266,12 +274,14 @@ $github = new GitHubClient($userToken);
 $owned = array_any($github->getUserInstallations(), fn (Installation $mine): bool => $mine->id === $installationId);
 if (!$owned) {
     http_response_code(403);
-    exit;
+    exit('Only an owner of this GitHub account can link it.');
 }
 $installation = $app->getInstallation($installationId, awaitFreshInstall: true);
 ```
 
-Then link it:
+Then link it. The recipe links the installation to the signed-in user. When the target is a shared
+context (a team workspace the session points to), confirm with a POST that carries a CSRF token
+first: a cross-site GET could make a signed-in admin link their own installation there.
 
 ```php
 $installation->id;
