@@ -258,12 +258,13 @@ final class TransportTest extends TestCase
 
     public function testInvalidJsonIsAnUnexpectedResponseThatChainsNothing(): void
     {
-        $github = new FakeGitHub(new Response(201, [], '{"token":"ghs_exampleInstallationToken","expires_at":'));
+        $body = '{"token":"ghs_exampleInstallationToken","expires_at":';
+        $github = new FakeGitHub(new Response(201, [], $body));
 
         $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('POST', '/app/installations/77/access_tokens', self::TOKEN));
 
         self::assertSame(UnexpectedResponseException::class, $failure::class);
-        self::assertSame('GitHub API request POST /app/installations/77/access_tokens returned invalid JSON: Syntax error.', $failure->getMessage());
+        self::assertSame('GitHub API request POST /app/installations/77/access_tokens returned invalid JSON: ' . self::jsonError($body) . '.', $failure->getMessage());
         self::assertNull($failure->getPrevious());
     }
 
@@ -420,5 +421,18 @@ final class TransportTest extends TestCase
 
         self::assertSame(GitHubException::class, $refusal::class);
         self::assertSame('GitHub API request POST /login/oauth/access_token failed (ConnectException): cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
+    }
+
+    /**
+     * Returns the runtime's own message for a body json_decode() refuses, which differs between PHP versions.
+     */
+    private static function jsonError(string $body): string
+    {
+        try {
+            json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            return $e->getMessage();
+        }
+        self::fail('expected the body to be invalid JSON');
     }
 }
