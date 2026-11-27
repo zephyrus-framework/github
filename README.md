@@ -513,12 +513,16 @@ needs Zephyrus, a global request or `$_SESSION`.
 | `getAccessToken($code)` returned a `string`, reading the verifier from the session | `handleCallback()` or `exchangeCode($code, $verifier)` returns an `AccessToken` (`->token`) |
 | Nothing handled a cancelled sign-in (`error=access_denied`) | `handleCallback()` throws `AuthorizationDeniedException` |
 | `refreshAccessToken()` returned `?string` | `refreshAccessToken()` returns an `AccessToken` or throws |
+| `Exceptions\GitHubException` and its subclasses extended `\Exception` | `Exception\GitHubException` (singular namespace) and its subclasses extend `\RuntimeException` |
+| `GitHubHttpClient`, injected into `GitHubOauth` and `GitHubService` | Gone: inject any Guzzle `ClientInterface` |
 | `GitHubService` | `GitHubClient` |
 | `getUser()` | `getAuthenticatedUser()` |
-| `getUserEmails()` | `getEmails()` |
-| `getUserOrganizations()` | `getOrganizations()` |
+| `getUserEmails()` returned GitHub's raw arrays | `getEmails()` returns `Email` objects |
+| `getUserOrganizations()` returned full organizations as `stdClass` | `getOrganizations()` returns `Account` objects (`id`, `login`, `type`, `avatarUrl`) |
+| `getOrganization($orgName)` returned a `stdClass` | `getOrganization($login)` returns an `Organization` |
 | `getUserRepositories()` | `getRepositories()` |
 | `getRepository($fullName)` | `getRepository($owner, $repo)` |
+| `$branch->commit->sha` | `$branch->commitSha` |
 | `downloadRepositoryZip($owner, $repo, $ref, $directory)` returned a path it built | `downloadZipball($owner, $repo, $ref, $targetFile)` writes the exact file you name |
 | Entities with snake_case properties and `getRawData()` | Readonly models with camelCase properties; `toArray()` returns GitHub's payload, `fromArray()` rebuilds the model |
 
