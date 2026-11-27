@@ -101,6 +101,7 @@ try {
 }
 
 $_SESSION['github_user'] = $user->toArray();
+$_SESSION['github_token'] = $token->token;
 ```
 
 `exchangeCode($code, $verifier)` does the exchange alone, for a callback that checks the state with
@@ -176,45 +177,53 @@ export GITHUB_APP_PRIVATE_KEY="$(awk '{printf "%s\\n", $0}' acme-widget.private-
 
 ```php
 // Link: send the user to GitHub to install the App.
-session_start();
 $request = $app->createInstallationRequest();
-$_SESSION['github_install_state'] = $request->state;
 header('Location: ' . $request->url);
 exit;
 ```
 
 ```php
-// Setup URL (the "Setup URL" field of the App's settings). GitHub sends the user back with the state
-// and "setup_action": "install" or "update" (enable "Redirect on update") with an "installation_id",
+// Setup URL (the "Setup URL" field of the App's settings). GitHub sends the user back with
+// "setup_action": "install" or "update" (enable "Redirect on update") with an "installation_id",
 // or "request" when a member asked an organization owner to approve the App.
-use Zephyrus\GitHub\State;
-
+// A redirect started on GitHub carries no state: the ownership check below is what makes a forged
+// "installation_id" harmless.
 session_start();
-$state = $_SESSION['github_install_state'] ?? '';
-unset($_SESSION['github_install_state']);
-State::verify($state, $_GET['state'] ?? null);
+$userToken = $_SESSION['github_token'] ?? null;
+if (!is_string($userToken)) {
+    header('Location: /login/github');
+    exit;
+}
 
-if (($_GET['setup_action'] ?? null) === 'request') {
+$setupAction = $_GET['setup_action'] ?? null;
+if ($setupAction === 'request') {
     exit('Your request is waiting for approval by an organization owner.');
 }
-$installationId = filter_var($_GET['installation_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-if ($installationId === false) {
+$installationId = $_GET['installation_id'] ?? null;
+if (!in_array($setupAction, ['install', 'update'], true)
+    || !is_string($installationId) || preg_match('/^[1-9][0-9]*\z/', $installationId) !== 1) {
     http_response_code(400);
     exit;
 }
+$installationId = (int) $installationId;
 ```
 
-**`installation_id` proves nothing.** Anyone can start the flow in their own session, so the state
-checks out, then put another customer's id in the URL; and the App JWT behind `getInstallation()`
-reads every installation of the App. Before linking the installation to anything, confirm with the
-signed-in user's own GitHub token (`$userToken`, from your sign-in) that the user administers the
-installation's account:
+**`installation_id` proves nothing.** Anyone can open the setup URL with another customer's id, and
+the App JWT behind `getInstallation()` reads every installation of the App. Before linking the
+installation to anything, confirm with the signed-in user's own GitHub token that the user
+administers the installation's account:
 
 ```php
 use Zephyrus\GitHub\Exception\ApiException;
+use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\GitHubClient;
 
-$installation = $app->getInstallation($installationId, awaitFreshInstall: true);
+try {
+    $installation = $app->getInstallation($installationId, awaitFreshInstall: true);
+} catch (NotFoundException) {
+    http_response_code(404);
+    exit('GitHub does not know this installation.');
+}
 $github = new GitHubClient($userToken);
 try {
     $administers = $github->canAdminister($installation->account);
@@ -235,6 +244,10 @@ organization. A `User` account must be the signed-in user; an `Organization` acc
 user's active admin membership (`getOrganizationMembership()`), and a user who is not a member gets
 `false`. Both are compared by id, so a renamed or recycled login never matches. A 403 is not a
 "no": the organization restricts OAuth App access, and the user should hear about it.
+
+`createInstallationRequest()` also returns a `state`, which GitHub sends back only when the install
+started from that link: use it to restore your own context (the page to return to), never as the
+ownership check.
 
 With a GitHub App user token (the user signed in through the App's own client ID and secret, or the
 App requests user authorization during installation), `getUserInstallations()` is an alternative
