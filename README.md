@@ -288,8 +288,9 @@ or permission gets an `ApiException` with status 403 or 404.
 
 The results are readonly models: `User`, `Organization`, `Account`, `Email`, `SocialAccount`,
 `Repository`, `Branch`, `Release` and `Issue`, with camelCase properties (`$repository->fullName`,
-`$release->tagName`). Each has `toArray()`, which returns GitHub's payload as received, and a static
-`fromArray()` that rebuilds the model from it, so a model can live in a session or a cache.
+`$release->tagName`). Each has `toArray()`, which returns GitHub's payload as received (an `Account`
+from `getOrganizations()` also carries the `type` those lists leave out), and a static `fromArray()`
+that rebuilds the model from it, so a model can live in a session or a cache.
 
 ```php
 $_SESSION['github_user'] = $user->toArray();

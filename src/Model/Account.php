@@ -48,7 +48,8 @@ final readonly class Account
     }
 
     /**
-     * Returns the payload as GitHub sent it.
+     * Returns the payload as GitHub sent it, except for an organization listed by
+     * GitHubClient::getOrganizations(), which also carries the "type" those lists leave out.
      *
      * @return array<string, mixed>
      */

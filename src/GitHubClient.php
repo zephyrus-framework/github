@@ -97,7 +97,7 @@ final class GitHubClient implements \JsonSerializable
 
         $organizations = [];
         foreach ($this->transport->fetchList('/user/memberships/orgs', $this->token, ['state' => 'active']) as $membership) {
-            $read = new Payload(Account::class, $membership);
+            $read = new Payload('organization membership', $membership);
             if ($read->string('role') === $role) {
                 $organizations[] = self::organizationAccount($read->object('organization'));
             }

@@ -8,6 +8,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\Exception\ApiException;
+use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\GitHubClient;
 use Zephyrus\GitHub\Model\Account;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
@@ -126,6 +127,16 @@ final class GitHubClientTest extends TestCase
         self::assertSame(['acme'], array_map(static fn (Account $account) => $account->login, $organizations));
         self::assertTrue($organizations[0]->isOrganization());
         self::assertSame('https://api.github.com/user/memberships/orgs?state=active&per_page=100', (string) $github->request()->getUri());
+    }
+
+    public function testAMembershipWithoutRoleIsRefusedNamingTheMembership(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json([['state' => 'active', 'organization' => Payloads::account()]]));
+
+        $refusal = self::thrownBy(static fn () => new GitHubClient(self::TOKEN, $github->client)->getOrganizations('admin'));
+
+        self::assertSame(UnexpectedResponseException::class, $refusal::class);
+        self::assertSame('Cannot build organization membership: field "role" is missing or is not a string.', $refusal->getMessage());
     }
 
     public function testAnUnknownOrganizationRoleIsRefusedBeforeAnyRequest(): void

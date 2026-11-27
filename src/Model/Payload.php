@@ -17,7 +17,7 @@ final readonly class Payload
     private const string DATE_FORMAT = '!Y-m-d\TH:i:sP';
 
     /**
-     * @param class-string $model the data object being built, named by every refusal
+     * @param string $model what is being built, named by every refusal: a class (by its short name) or a description
      * @param array<mixed> $values
      */
     public function __construct(private string $model, private array $values, private string $prefix = '')
