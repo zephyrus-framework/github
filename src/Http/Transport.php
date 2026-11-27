@@ -209,7 +209,7 @@ final readonly class Transport
         try {
             $response = $this->http->request('POST', self::TOKEN_URL, $options);
         } catch (GuzzleException $e) {
-            throw self::transportFailure('POST', $path, $e);
+            throw new GitHubException(self::transportFailure('POST', $path, $e));
         }
         try {
             $body = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
@@ -236,10 +236,10 @@ final readonly class Transport
         } catch (RequestException $e) {
             $response = $e->getResponse();
             if ($response === null || $response->getStatusCode() < 400) {
-                throw self::transportFailure($method, $path, $e);
+                throw new GitHubException(self::transportFailure($method, $path, $e));
             }
         } catch (GuzzleException $e) {
-            throw self::transportFailure($method, $path, $e);
+            throw new GitHubException(self::transportFailure($method, $path, $e));
         }
 
         $status = $response->getStatusCode();
@@ -296,7 +296,8 @@ final readonly class Transport
         try {
             return json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
-            throw new UnexpectedResponseException(sprintf('GitHub API request %s %s returned invalid JSON.', $method, $path), 0, $e);
+            // Not chained: the json_decode() frame of its trace holds the body, which may carry a token.
+            throw new UnexpectedResponseException(sprintf('GitHub API request %s %s returned invalid JSON: %s.', $method, $path, $e->getMessage()));
         }
     }
 
@@ -341,12 +342,17 @@ final readonly class Transport
         return null;
     }
 
-    private static function transportFailure(string $method, string $path, GuzzleException $e): GitHubException
+    /**
+     * Describes a Guzzle failure without chaining it: its request and its trace hold the headers and the
+     * form fields. The caller throws, so this frame and its argument never reach a trace.
+     */
+    private static function transportFailure(string $method, string $path, GuzzleException $e): string
     {
         // A URL in the reason may carry a query string: keep its scheme, host and path only.
         $reason = preg_replace('~(https?://[^\s?#]+)[?#]\S*~i', '$1', $e->getMessage()) ?? '';
         $reason = self::singleLine($reason) ?? 'no reason given';
-        return new GitHubException(sprintf('GitHub API request %s %s failed: %s.', $method, $path, $reason), 0, $e);
+        $class = new \ReflectionClass($e)->getShortName();
+        return sprintf('GitHub API request %s %s failed (%s): %s.', $method, $path, $class, $reason);
     }
 
     private static function apiFailure(string $method, string $path, ResponseInterface $response): ApiException

@@ -85,7 +85,7 @@ final class TransportDownloadTest extends TestCase
 
     public function testATransportFailureLeavesNoTemporaryFile(): void
     {
-        $github = new FakeGitHub(FakeGitHub::connectionFailure('https://api.github.com' . self::ZIPBALL));
+        $github = new FakeGitHub(FakeGitHub::connectionFailure());
 
         $failure = self::thrownBy(fn () => new Transport($github->client)->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip'));
 

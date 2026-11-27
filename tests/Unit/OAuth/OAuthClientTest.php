@@ -15,10 +15,12 @@ use Zephyrus\GitHub\OAuth\OAuthClient;
 use Zephyrus\GitHub\OAuth\OAuthConfiguration;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 use Zephyrus\GitHub\Tests\Support\FakeGitHub;
+use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class OAuthClientTest extends TestCase
 {
     use CatchesThrowables;
+    use RecordsTraceArguments;
 
     private const string SECRET = 'client-secret-value';
     private const string CODE = 'callback-code-value';
@@ -282,12 +284,29 @@ final class OAuthClientTest extends TestCase
 
     public function testATransportFailureNamesNeitherTheSecretNorTheForm(): void
     {
-        $github = new FakeGitHub(FakeGitHub::connectionFailure('https://github.com/login/oauth/access_token?client_secret=' . self::SECRET));
+        $github = new FakeGitHub(FakeGitHub::connectionFailure());
 
         $refusal = self::thrownBy(fn () => $this->client($github)->exchangeCode(self::CODE, self::VERIFIER));
 
         self::assertSame(GitHubException::class, $refusal::class);
-        self::assertSame('GitHub API request POST /login/oauth/access_token failed: cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
+        self::assertSame('GitHub API request POST /login/oauth/access_token failed (ConnectException): cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
+    }
+
+    public function testATokenEndpointFailureChainsNothingAndKeepsEverySecretOutOfItsTraceArguments(): void
+    {
+        $client = $this->client(new FakeGitHub(FakeGitHub::connectionFailure()));
+
+        // Caught here, not in a closure: a closure argument would put the fake's recorded form in the trace.
+        try {
+            $client->exchangeCode(self::CODE, self::VERIFIER);
+        } catch (GitHubException $refusal) {
+            self::assertNull($refusal->getPrevious());
+            foreach ([self::SECRET, self::VERIFIER] as $secret) {
+                self::assertStringNotContainsString($secret, self::traceOf($refusal));
+            }
+            return;
+        }
+        self::fail('expected a refusal');
     }
 
     public function testNoRefusalMessageEverContainsASecret(): void
@@ -296,7 +315,7 @@ final class OAuthClientTest extends TestCase
             FakeGitHub::json(['error' => 'bad_verification_code', 'error_description' => 'The code passed is incorrect or expired.']),
             FakeGitHub::json(['message' => 'boom'], 500),
             FakeGitHub::json([]),
-            FakeGitHub::connectionFailure('https://github.com/login/oauth/access_token'),
+            FakeGitHub::connectionFailure(),
         ];
         foreach ($answers as $answer) {
             $client = $this->client(new FakeGitHub($answer));

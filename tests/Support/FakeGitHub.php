@@ -9,7 +9,6 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
-use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -24,7 +23,7 @@ final class FakeGitHub
     /** @var list<array{request: RequestInterface}> */
     private array $history = [];
 
-    public function __construct(ResponseInterface|\Throwable ...$answers)
+    public function __construct(ResponseInterface|\Throwable|\Closure ...$answers)
     {
         $stack = HandlerStack::create(new MockHandler(array_values($answers)));
         $stack->push(Middleware::history($this->history));
@@ -39,11 +38,14 @@ final class FakeGitHub
         return new Response($status, ['Content-Type' => 'application/json'] + $headers, json_encode($body, JSON_THROW_ON_ERROR));
     }
 
-    public static function connectionFailure(string $url): ConnectException
+    /**
+     * Returns an answer that fails to connect, raised from the request really sent, as Guzzle does.
+     */
+    public static function connectionFailure(): \Closure
     {
-        return new ConnectException(
-            'cURL error 28: Operation timed out after 15000 milliseconds for ' . $url,
-            new Request('GET', $url)
+        return static fn (RequestInterface $request): ConnectException => new ConnectException(
+            'cURL error 28: Operation timed out after 15000 milliseconds for ' . $request->getUri(),
+            $request,
         );
     }
 

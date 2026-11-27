@@ -214,29 +214,38 @@ final class TransportTest extends TestCase
         self::assertSame('GitHub API request GET /user failed with status 404: Not Found.', $failure->getMessage());
     }
 
-    public function testATransportFailureNamesTheReasonWithoutTheQueryAndKeepsTheCause(): void
+    public function testATransportFailureNamesTheGuzzleExceptionAndItsReasonWithoutTheQuery(): void
     {
-        $cause = FakeGitHub::connectionFailure('https://api.github.com/user/repos?per_page=100&page=2');
-        $github = new FakeGitHub($cause);
+        $github = new FakeGitHub(FakeGitHub::connectionFailure());
 
         $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchList('/user/repos', self::TOKEN));
 
         self::assertSame(GitHubException::class, $failure::class);
         self::assertSame(
-            'GitHub API request GET /user/repos failed: cURL error 28: Operation timed out after 15000 milliseconds for https://api.github.com/user/repos.',
+            'GitHub API request GET /user/repos failed (ConnectException): cURL error 28: Operation timed out after 15000 milliseconds for https://api.github.com/user/repos.',
             $failure->getMessage()
         );
-        self::assertSame($cause, $failure->getPrevious());
     }
 
-    public function testInvalidJsonIsAnUnexpectedResponse(): void
+    public function testATransportFailureChainsNothingAndKeepsTheTokenOutOfItsTraceArguments(): void
     {
-        $github = new FakeGitHub(new Response(200, [], '{"login":'));
+        $github = new FakeGitHub(FakeGitHub::connectionFailure());
 
         $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('GET', '/user', self::TOKEN));
 
+        self::assertNull($failure->getPrevious());
+        self::assertStringNotContainsString(self::TOKEN, self::traceOf($failure));
+    }
+
+    public function testInvalidJsonIsAnUnexpectedResponseThatChainsNothing(): void
+    {
+        $github = new FakeGitHub(new Response(201, [], '{"token":"ghs_exampleInstallationToken","expires_at":'));
+
+        $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('POST', '/app/installations/77/access_tokens', self::TOKEN));
+
         self::assertSame(UnexpectedResponseException::class, $failure::class);
-        self::assertInstanceOf(\JsonException::class, $failure->getPrevious());
+        self::assertSame('GitHub API request POST /app/installations/77/access_tokens returned invalid JSON: Syntax error.', $failure->getMessage());
+        self::assertNull($failure->getPrevious());
     }
 
     public function testAListWhereAnObjectIsExpectedIsAnUnexpectedResponse(): void
@@ -386,11 +395,11 @@ final class TransportTest extends TestCase
 
     public function testATokenTransportFailureNamesNoFormField(): void
     {
-        $github = new FakeGitHub(FakeGitHub::connectionFailure('https://github.com/login/oauth/access_token?client_secret=hunter2'));
+        $github = new FakeGitHub(FakeGitHub::connectionFailure());
 
         $refusal = self::thrownBy(static fn () => new Transport($github->client)->postTokenForm(['client_secret' => 'hunter2']));
 
         self::assertSame(GitHubException::class, $refusal::class);
-        self::assertSame('GitHub API request POST /login/oauth/access_token failed: cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
+        self::assertSame('GitHub API request POST /login/oauth/access_token failed (ConnectException): cURL error 28: Operation timed out after 15000 milliseconds for https://github.com/login/oauth/access_token.', $refusal->getMessage());
     }
 }
