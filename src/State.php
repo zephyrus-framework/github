@@ -34,7 +34,7 @@ final class State
         #[\SensitiveParameter] ?string $received,
     ): void {
         // An empty expected value means nothing was issued: two empty sides must never match.
-        if ($expected === '' || $received === null || $received === '' || !hash_equals($expected, $received)) {
+        if ($expected === '' || !hash_equals($expected, $received ?? '')) {
             throw new InvalidStateException('The state received by the callback is missing or does not match the one issued before the redirect.');
         }
     }

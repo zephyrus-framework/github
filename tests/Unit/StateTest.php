@@ -8,9 +8,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\Exception\InvalidStateException;
 use Zephyrus\GitHub\State;
+use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 
 final class StateTest extends TestCase
 {
+    use CatchesThrowables;
+
     public function testAGeneratedStateIsFortyThreeBase64UrlCharacters(): void
     {
         $state = State::generate();
@@ -49,8 +52,9 @@ final class StateTest extends TestCase
     #[DataProvider('refusedPairs')]
     public function testAMissingOrMismatchedStateIsRefused(string $expected, ?string $received): void
     {
-        $this->expectException(InvalidStateException::class);
+        $refusal = self::thrownBy(static fn () => State::verify($expected, $received));
 
-        State::verify($expected, $received);
+        self::assertSame(InvalidStateException::class, $refusal::class);
+        self::assertSame('The state received by the callback is missing or does not match the one issued before the redirect.', $refusal->getMessage());
     }
 }
