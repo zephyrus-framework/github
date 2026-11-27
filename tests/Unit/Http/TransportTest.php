@@ -17,10 +17,12 @@ use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\Http\Transport;
 use Zephyrus\GitHub\Tests\Support\CatchesThrowables;
 use Zephyrus\GitHub\Tests\Support\FakeGitHub;
+use Zephyrus\GitHub\Tests\Support\RecordsTraceArguments;
 
 final class TransportTest extends TestCase
 {
     use CatchesThrowables;
+    use RecordsTraceArguments;
 
     private const string TOKEN = 'ghu_exampleToken123';
 
@@ -156,6 +158,29 @@ final class TransportTest extends TestCase
         self::assertSame(ApiException::class, $failure::class);
         self::assertSame(422, $failure->getStatusCode());
         self::assertSame([$errors[0], ['message' => 'Description is too long']], $failure->getErrors());
+    }
+
+    /**
+     * @return array<string, array{int, class-string<ApiException>}>
+     */
+    public static function refusals(): array
+    {
+        return [
+            'refusal' => [403, ApiException::class],
+            'not found' => [404, NotFoundException::class],
+        ];
+    }
+
+    #[DataProvider('refusals')]
+    public function testARefusalKeepsTheTokenOutOfItsTraceArguments(int $status, string $class): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['message' => 'Refused'], $status));
+
+        $failure = self::thrownBy(static fn () => new Transport($github->client)->fetchObject('GET', '/user', self::TOKEN));
+
+        self::assertSame($class, $failure::class);
+        self::assertStringNotContainsString(self::TOKEN, self::traceOf($failure));
+        self::assertNull($failure->getPrevious());
     }
 
     public function testAnErrorWithoutJsonMessageSaysSoAndQuotesNothingOfTheBody(): void

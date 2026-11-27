@@ -229,10 +229,10 @@ final readonly class Transport
     private function dispatch(string $method, string $url, #[\SensitiveParameter] ?string $token, array $options = []): ResponseInterface
     {
         $path = self::pathOf($url);
-        $options['headers'] = $this->headers($token);
-        $options['http_errors'] = false;
+        // A trace shows a parameter's current value: the headers must never be written into $options.
+        $requestOptions = ['headers' => $this->headers($token), 'http_errors' => false] + $options;
         try {
-            $response = $this->http->request($method, $url, $options);
+            $response = $this->http->request($method, $url, $requestOptions);
         } catch (RequestException $e) {
             $response = $e->getResponse();
             if ($response === null || $response->getStatusCode() < 400) {

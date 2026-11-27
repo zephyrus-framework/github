@@ -64,4 +64,14 @@ final class FakeGitHub
     {
         return json_decode((string) $this->request($index)->getBody(), true, 512, JSON_THROW_ON_ERROR);
     }
+
+    /**
+     * Keeps the recorded requests, Authorization headers included, out of the traces a test inspects.
+     *
+     * @return array<string, int>
+     */
+    public function __debugInfo(): array
+    {
+        return ['requests' => $this->requestCount()];
+    }
 }
