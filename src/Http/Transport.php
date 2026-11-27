@@ -150,7 +150,8 @@ final readonly class Transport
 
     /**
      * GETs an API path into a file: the body lands in a temporary file beside the target and is renamed
-     * onto it only after a 2xx response. An existing target file is replaced.
+     * onto it only after a 2xx response. An existing target file is replaced; the file is readable and
+     * writable by its owner only (0600).
      *
      * @param string $path the API path, starting with "/"
      * @throws \InvalidArgumentException when the target directory does not exist or is not writable
@@ -168,23 +169,41 @@ final readonly class Transport
         }
 
         $temporary = sprintf('%s/.download-%s.part', $directory, bin2hex(random_bytes(8)));
-        $handle = @fopen($temporary, 'x');
+        // Readable too: on an error status, curl hands the sink back as the body the error is read from.
+        $handle = @fopen($temporary, 'x+');
         if ($handle === false) {
             throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file could not be created.', $path));
         }
-        fclose($handle);
 
         $moved = false;
         try {
-            $this->dispatch('GET', $url, $token, ['sink' => $temporary])->getBody()->close();
+            if (!@chmod($temporary, 0600)) {
+                throw new GitHubException(sprintf('GitHub API request GET %s failed: the temporary file could not be restricted to its owner.', $path));
+            }
+            // Written through the handle: reopening the path would follow a symlink swapped in meanwhile.
+            $this->dispatch('GET', $url, $token, ['sink' => $handle])->getBody()->close();
+            self::close($handle);
             $moved = @rename($temporary, $targetFile);
             if (!$moved) {
                 throw new GitHubException(sprintf('GitHub API request GET %s failed: the download could not be moved onto its target.', $path));
             }
         } finally {
+            self::close($handle);
             if (!$moved && is_file($temporary)) {
                 unlink($temporary);
             }
+        }
+    }
+
+    /**
+     * Closes a sink handle unless Guzzle already did, as it does when the response body closes.
+     *
+     * @param resource|closed-resource $handle
+     */
+    private static function close(mixed $handle): void
+    {
+        if (is_resource($handle)) {
+            fclose($handle);
         }
     }
 

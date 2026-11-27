@@ -355,7 +355,7 @@ $user = \Zephyrus\GitHub\Model\User::fromArray($_SESSION['github_user']);
 
 `ensureLabel()` returns `true` when it created the label and `false` when it already existed.
 `downloadZipball()` writes exactly the file you name, in a directory that must already exist and be
-writable; it replaces an existing file.
+writable; it replaces an existing file, and the file it writes is readable by its owner only (0600).
 
 ```php
 $github->downloadZipball('acme', 'widget', 'main', '/var/tmp/widget-main.zip');

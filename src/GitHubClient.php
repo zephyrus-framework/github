@@ -213,8 +213,9 @@ final class GitHubClient implements \JsonSerializable
     }
 
     /**
-     * Downloads a repository's ZIP archive at a ref into the given file, replacing it if it exists
-     * (GET /repos/{owner}/{repo}/zipball/{ref}, a token that can read the repository).
+     * Downloads a repository's ZIP archive at a ref into the given file, replacing it if it exists,
+     * readable and writable by its owner only (GET /repos/{owner}/{repo}/zipball/{ref}, a token that
+     * can read the repository).
      *
      * @param string $targetFile the exact file to write, in an existing writable directory
      * @throws GitHubException

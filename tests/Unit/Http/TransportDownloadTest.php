@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Zephyrus\GitHub\Tests\Unit\Http;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\NotFoundException;
 use Zephyrus\GitHub\Http\Transport;
@@ -43,6 +48,50 @@ final class TransportDownloadTest extends TestCase
 
         self::assertSame('PK-archive-bytes', file_get_contents($this->directory . '/widget.zip'));
         self::assertSame(['widget.zip'], $this->entries());
+    }
+
+    public function testTheFileIsReadableAndWritableByItsOwnerOnly(): void
+    {
+        $github = new FakeGitHub(new Response(200, [], 'PK-archive-bytes'));
+        $umask = umask(0022);
+
+        try {
+            new Transport($github->client)->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip');
+        } finally {
+            umask($umask);
+        }
+
+        self::assertSame(0600, fileperms($this->directory . '/widget.zip') & 0777);
+    }
+
+    public function testTheBodyIsWrittenThroughTheHandleOfTheTemporaryFileNeverItsPath(): void
+    {
+        $github = new FakeGitHub(new Response(200, [], 'PK-archive-bytes'));
+
+        new Transport($github->client)->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip');
+
+        self::assertIsClosedResource($github->options()['sink']);
+    }
+
+    public function testASinkClosedWithTheResponseBodyAsCurlDoesStillLandsTheFile(): void
+    {
+        $transport = new Transport(self::curlLike(200, 'PK-archive-bytes'));
+
+        $transport->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip');
+
+        self::assertSame('PK-archive-bytes', file_get_contents($this->directory . '/widget.zip'));
+        self::assertSame(['widget.zip'], $this->entries());
+    }
+
+    public function testAnErrorBodyWrittenToTheSinkAsCurlDoesIsReadBack(): void
+    {
+        $transport = new Transport(self::curlLike(404, '{"message":"Not Found"}'));
+
+        $failure = self::thrownBy(fn () => $transport->download(self::ZIPBALL, self::TOKEN, $this->directory . '/widget.zip'));
+
+        self::assertSame(NotFoundException::class, $failure::class);
+        self::assertSame('GitHub API request GET /repos/acme/widget/zipball/main failed with status 404: Not Found.', $failure->getMessage());
+        self::assertSame([], $this->entries());
     }
 
     public function testAnExistingTargetFileIsReplaced(): void
@@ -113,6 +162,19 @@ final class TransportDownloadTest extends TestCase
         self::assertSame(\InvalidArgumentException::class, $refusal::class);
         self::assertSame('The download target must be a file path, not a directory.', $refusal->getMessage());
         self::assertSame(0, $github->requestCount());
+    }
+
+    /**
+     * Returns a client that answers as the curl handler does: the body goes into the sink, which then
+     * becomes the response body.
+     */
+    private static function curlLike(int $status, string $body): Client
+    {
+        return new Client(['handler' => static function (RequestInterface $request, array $options) use ($status, $body): PromiseInterface {
+            $sink = Utils::streamFor($options['sink']);
+            $sink->write($body);
+            return Create::promiseFor(new Response($status, [], $sink));
+        }]);
     }
 
     /**

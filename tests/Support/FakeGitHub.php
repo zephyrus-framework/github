@@ -20,7 +20,7 @@ final class FakeGitHub
 {
     public readonly Client $client;
 
-    /** @var list<array{request: RequestInterface}> */
+    /** @var list<array{request: RequestInterface, options: array<string, mixed>}> */
     private array $history = [];
 
     public function __construct(ResponseInterface|\Throwable|\Closure ...$answers)
@@ -57,6 +57,16 @@ final class FakeGitHub
     public function request(int $index = 0): RequestInterface
     {
         return $this->history[$index]['request'];
+    }
+
+    /**
+     * Returns the Guzzle options a recorded request was sent with.
+     *
+     * @return array<string, mixed>
+     */
+    public function options(int $index = 0): array
+    {
+        return $this->history[$index]['options'];
     }
 
     /**
