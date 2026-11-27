@@ -127,9 +127,10 @@ final class GitHubClient implements \JsonSerializable
      * Tells whether the token's user administers an account, such as an installation's: a "User" account
      * must be the user, an "Organization" one needs the user's active admin membership (read:org scope).
      * Both are compared by id, so a renamed or recycled login never matches; any other type is refused.
+     * Without read:org, GitHub may answer 404 for an organization, which reads as false.
      *
      * @throws ApiException when GitHub refuses the check, with 403 when the organization restricts
-     *                      OAuth App access (not a "no": show it to the user)
+     *                      OAuth App access or the token lacks a permission (not a "no": log the reason)
      * @throws GitHubException
      */
     public function canAdminister(Account $account): bool
