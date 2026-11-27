@@ -58,8 +58,10 @@ final class AppClient implements \JsonSerializable
     }
 
     /**
-     * Builds the link that sends a user to install the App. Keep the returned state (in the
-     * session), then check it with State::verify() when the callback receives "installation_id".
+     * Builds the link that sends a user to install the App. Keep the returned state (in the session)
+     * and check it with State::verify() on the setup callback. The "installation_id" that callback
+     * receives comes from the browser and proves nothing: confirm with the user's own token that the
+     * user owns it (GitHubClient::getUserInstallations()) before linking it to anything.
      *
      * @param ?string $state a state of your own, a fresh one when null
      * @throws ConfigurationException when the configuration has no slug
@@ -81,9 +83,11 @@ final class AppClient implements \JsonSerializable
     }
 
     /**
-     * Returns an installation of the App (GET /app/installations/{id}, App JWT). A 404 is retried only
-     * with $awaitFreshInstall, twice (after 500 then 1500 ms): GitHub may not know an installation yet
-     * when its setup redirect arrives.
+     * Returns an installation of the App (GET /app/installations/{id}, App JWT). The App JWT reads every
+     * installation of the App: an id received from the browser proves nothing until the user's own
+     * token confirms it (GitHubClient::getUserInstallations()). A 404 is retried only with
+     * $awaitFreshInstall, twice (after 500 then 1500 ms): GitHub may not know an installation yet when
+     * its setup redirect arrives.
      *
      * @throws \InvalidArgumentException when the id is not positive
      * @throws NotFoundException when GitHub knows no such installation of the App

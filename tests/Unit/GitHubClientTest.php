@@ -7,6 +7,7 @@ namespace Zephyrus\GitHub\Tests\Unit;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Zephyrus\GitHub\App\Installation;
 use Zephyrus\GitHub\Exception\ApiException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\GitHubClient;
@@ -206,6 +207,19 @@ final class GitHubClientTest extends TestCase
 
         self::assertSame(['acme/widget'], array_map(static fn ($repository) => $repository->fullName, $repositories));
         self::assertSame($url, (string) $github->request()->getUri());
+    }
+
+    public function testTheUserInstallationsAreReadFromTheirWrappedList(): void
+    {
+        $github = new FakeGitHub(
+            FakeGitHub::json(['total_count' => 2, 'installations' => [Payloads::installation()]], headers: ['Link' => '<https://api.github.com/user/installations?per_page=100&page=2>; rel="next"']),
+            FakeGitHub::json(['total_count' => 2, 'installations' => [Payloads::installation(['id' => 78])]]),
+        );
+
+        $installations = new GitHubClient(self::TOKEN, $github->client)->getUserInstallations();
+
+        self::assertSame([77, 78], array_map(static fn (Installation $installation): int => $installation->id, $installations));
+        self::assertSame('https://api.github.com/user/installations?per_page=100', (string) $github->request()->getUri());
     }
 
     public function testARepositoryIsReadByOwnerAndName(): void

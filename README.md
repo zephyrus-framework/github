@@ -169,8 +169,9 @@ exit;
 ```
 
 ```php
-// Setup URL (the "Setup URL" field of the App's settings): GitHub sends the user back with
-// "installation_id" and the state. Enable "Redirect on update" to receive it after changes too.
+// Setup URL (the "Setup URL" field of the App's settings). GitHub sends the user back with the state
+// and "setup_action": "install" or "update" (enable "Redirect on update") with an "installation_id",
+// or "request" when a member asked an organization owner to approve the App.
 use Zephyrus\GitHub\State;
 
 session_start();
@@ -178,7 +179,61 @@ $state = $_SESSION['github_install_state'] ?? '';
 unset($_SESSION['github_install_state']);
 State::verify($state, $_GET['state'] ?? null);
 
-$installation = $app->getInstallation((int) ($_GET['installation_id'] ?? 0), awaitFreshInstall: true);
+if (($_GET['setup_action'] ?? null) === 'request') {
+    exit('Your request is waiting for approval by an organization owner.');
+}
+$installationId = filter_var($_GET['installation_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+if ($installationId === false) {
+    http_response_code(400);
+    exit;
+}
+```
+
+**`installation_id` proves nothing.** Anyone can start the flow in their own session, so the state
+checks out, then put another customer's id in the URL; and the App JWT behind `getInstallation()`
+reads every installation of the App. Before linking the installation to anything, confirm with the
+signed-in user's own GitHub token (`$userToken`, from your sign-in) that the user owns it.
+
+With a GitHub App user token (the user signed in through the App's own client ID and secret):
+
+```php
+use Zephyrus\GitHub\App\Installation;
+use Zephyrus\GitHub\GitHubClient;
+
+$github = new GitHubClient($userToken);
+$owned = array_any($github->getUserInstallations(), fn (Installation $mine): bool => $mine->id === $installationId);
+if (!$owned) {
+    http_response_code(403);
+    exit;
+}
+$installation = $app->getInstallation($installationId, awaitFreshInstall: true);
+```
+
+With an OAuth App token, which `getUserInstallations()` refuses with a 403, and the `read:org` scope:
+an account installation must be the user's own, an organization installation one the user
+administers.
+
+```php
+use Zephyrus\GitHub\GitHubClient;
+use Zephyrus\GitHub\Model\Account;
+
+$installation = $app->getInstallation($installationId, awaitFreshInstall: true);
+$owner = $installation->account;
+$github = new GitHubClient($userToken);
+$owned = match ($owner->type) {
+    'User' => $owner->id === $github->getAuthenticatedUser()->id,
+    'Organization' => array_any($github->getOrganizations('admin'), fn (Account $organization): bool => $organization->id === $owner->id),
+    default => false,
+};
+if (!$owned) {
+    http_response_code(403);
+    exit;
+}
+```
+
+Then link it:
+
+```php
 $installation->id;
 $installation->account->login;       // the user or organization
 $installation->repositorySelection;  // "all" or "selected"
@@ -273,6 +328,7 @@ the call fails. Lists are paginated for you.
 | `getRepositories()` | `GET /user/repos` | User |
 | `getOrganizationRepositories($org)` | `GET /orgs/{org}/repos` | Any |
 | `getInstallationRepositories()` | `GET /installation/repositories` | Installation |
+| `getUserInstallations()` | `GET /user/installations` | GitHub App user token (an OAuth App token gets a 403) |
 | `getRepository($owner, $repo)` | `GET /repos/{owner}/{repo}` | One that can read it |
 | `getBranches($owner, $repo)` | `GET /repos/{owner}/{repo}/branches` | One that can read it |
 | `getReleases($owner, $repo)` | `GET /repos/{owner}/{repo}/releases` | One that can read it |

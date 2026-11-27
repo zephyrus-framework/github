@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub;
 
 use GuzzleHttp\ClientInterface;
+use Zephyrus\GitHub\App\Installation;
 use Zephyrus\GitHub\Exception\ApiException;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Http\PathSegment;
@@ -161,6 +162,20 @@ final class GitHubClient implements \JsonSerializable
     {
         $items = $this->transport->fetchList('/installation/repositories', $this->token, itemsKey: 'repositories');
         return array_map(Repository::fromArray(...), $items);
+    }
+
+    /**
+     * Returns the installations of the App the user can access (GET /user/installations), with a user
+     * token issued by the GitHub App itself (its client ID and secret); GitHub answers 403 to an OAuth
+     * App token. Confirms that an "installation_id" received by the setup URL belongs to the user.
+     *
+     * @return list<Installation>
+     * @throws GitHubException
+     */
+    public function getUserInstallations(): array
+    {
+        $items = $this->transport->fetchList('/user/installations', $this->token, itemsKey: 'installations');
+        return array_map(Installation::fromArray(...), $items);
     }
 
     /**
