@@ -6,8 +6,10 @@ namespace Zephyrus\GitHub\Tests\Unit\OAuth;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Zephyrus\GitHub\Exception\AuthorizationDeniedException;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
+use Zephyrus\GitHub\Exception\InvalidStateException;
 use Zephyrus\GitHub\Exception\OAuthException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\OAuth\OAuthClient;
@@ -27,6 +29,7 @@ final class OAuthClientTest extends TestCase
     private const string VERIFIER = 'stored-verifier-value-0123456789abcdefghijk';
     private const string REFRESH = 'ghr_refreshValue';
     private const string REDIRECT = 'https://app.example.com/github/callback?from=login';
+    private const string STATE = 'issued-state-value';
 
     private function client(?FakeGitHub $github = null): OAuthClient
     {
@@ -145,6 +148,141 @@ final class OAuthClientTest extends TestCase
         ], self::form($github));
         self::assertSame('gho_a', $token->token);
         self::assertSame(['read:user'], $token->scopes);
+    }
+
+    public function testTheCallbackExchangesItsCodeOnceTheStateMatches(): void
+    {
+        $github = new FakeGitHub(FakeGitHub::json(['access_token' => 'gho_a', 'token_type' => 'bearer', 'scope' => '']));
+
+        $token = $this->client($github)->handleCallback(['code' => self::CODE, 'state' => self::STATE], self::STATE, self::VERIFIER);
+
+        self::assertSame('gho_a', $token->token);
+        self::assertSame(self::CODE, self::form($github)['code']);
+        self::assertSame(self::VERIFIER, self::form($github)['code_verifier']);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function forgedCallbacks(): array
+    {
+        return [
+            'wrong state' => [['code' => self::CODE, 'state' => 'another-state']],
+            'missing state' => [['code' => self::CODE]],
+            'state given as an array' => [['code' => self::CODE, 'state' => [self::STATE]]],
+            'wrong state with an error' => [['error' => 'access_denied', 'state' => 'another-state']],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    #[DataProvider('forgedCallbacks')]
+    public function testACallbackWithoutTheExpectedStateIsRefusedBeforeAnythingElse(array $query): void
+    {
+        $github = new FakeGitHub();
+
+        $refusal = self::thrownBy(fn () => $this->client($github)->handleCallback($query, self::STATE, self::VERIFIER));
+
+        self::assertSame(InvalidStateException::class, $refusal::class);
+        self::assertSame(0, $github->requestCount());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, class-string<OAuthException>, string, string}>
+     */
+    public static function callbackErrors(): array
+    {
+        $prefix = 'GitHub refused the authorization: ';
+        return [
+            'the user cancelled' => [
+                ['error' => 'access_denied', 'error_description' => 'The user has denied your application access.'],
+                AuthorizationDeniedException::class,
+                'access_denied',
+                $prefix . 'access_denied (The user has denied your application access.).',
+            ],
+            'another error, without a description' => [
+                ['error' => 'redirect_uri_mismatch'],
+                OAuthException::class,
+                'redirect_uri_mismatch',
+                $prefix . 'redirect_uri_mismatch.',
+            ],
+            'an error beside a code' => [
+                ['error' => 'application_suspended', 'error_description' => "Suspended\nby its owner", 'code' => self::CODE],
+                OAuthException::class,
+                'application_suspended',
+                $prefix . 'application_suspended (Suspended by its owner).',
+            ],
+            'a long description' => [
+                ['error' => 'access_denied', 'error_description' => str_repeat('a', 5000)],
+                AuthorizationDeniedException::class,
+                'access_denied',
+                $prefix . 'access_denied (' . str_repeat('a', 200) . ').',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @param class-string<OAuthException> $class
+     */
+    #[DataProvider('callbackErrors')]
+    public function testAnErrorSentBackToTheCallbackIsMappedWithoutExchangingAnything(array $query, string $class, string $error, string $message): void
+    {
+        $github = new FakeGitHub();
+
+        $refusal = self::thrownBy(fn () => $this->client($github)->handleCallback($query + ['state' => self::STATE], self::STATE, self::VERIFIER));
+
+        self::assertSame($class, $refusal::class);
+        self::assertSame($message, $refusal->getMessage());
+        self::assertInstanceOf(OAuthException::class, $refusal);
+        self::assertSame($error, $refusal->getError());
+        self::assertSame(0, $github->requestCount());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function codelessCallbacks(): array
+    {
+        return [
+            'no code' => [[]],
+            'an empty code' => [['code' => '']],
+            'a code given as an array' => [['code' => [self::CODE]]],
+            'an error given as an array' => [['error' => ['access_denied']]],
+            'a blank error' => [['error' => " \t"]],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    #[DataProvider('codelessCallbacks')]
+    public function testACallbackWithNeitherACodeNorAnErrorIsUnexpected(array $query): void
+    {
+        $github = new FakeGitHub();
+
+        $refusal = self::thrownBy(fn () => $this->client($github)->handleCallback($query + ['state' => self::STATE], self::STATE, self::VERIFIER));
+
+        self::assertSame(UnexpectedResponseException::class, $refusal::class);
+        self::assertSame('The OAuth callback carries neither a code nor an error.', $refusal->getMessage());
+        self::assertSame(0, $github->requestCount());
+    }
+
+    public function testACallbackFailureKeepsTheCodeAndTheVerifierOutOfItsTraceArguments(): void
+    {
+        $client = $this->client(new FakeGitHub(FakeGitHub::connectionFailure()));
+
+        // Caught here, not in a closure: a closure argument would put the fake's recorded form in the trace.
+        try {
+            $client->handleCallback(['code' => self::CODE, 'state' => self::STATE], self::STATE, self::VERIFIER);
+        } catch (GitHubException $refusal) {
+            foreach ([self::SECRET, self::CODE, self::VERIFIER] as $secret) {
+                self::assertStringNotContainsString($secret, self::traceOf($refusal));
+            }
+            return;
+        }
+        self::fail('expected a refusal');
     }
 
     public function testTheExpiriesAreDatedFromTheClock(): void

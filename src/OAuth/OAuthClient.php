@@ -6,8 +6,10 @@ namespace Zephyrus\GitHub\OAuth;
 
 use GuzzleHttp\ClientInterface;
 use Psr\Clock\ClockInterface;
+use Zephyrus\GitHub\Exception\AuthorizationDeniedException;
 use Zephyrus\GitHub\Exception\GitHubException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
+use Zephyrus\GitHub\Exception\InvalidStateException;
 use Zephyrus\GitHub\Exception\OAuthException;
 use Zephyrus\GitHub\Exception\UnexpectedResponseException;
 use Zephyrus\GitHub\Http\Base64Url;
@@ -19,15 +21,6 @@ use Zephyrus\GitHub\State;
 /**
  * GitHub's web application OAuth flow with PKCE. It never touches the session: the application stores
  * the state and the code verifier itself.
- *
- * Example:
- *
- *     $oauth = new OAuthClient(OAuthConfiguration::fromArray($config['github']));
- *     $request = $oauth->createAuthorizationRequest();
- *     // store $request->state and $request->codeVerifier in the session, then redirect to $request->url
- *     // on the callback:
- *     State::verify($storedState, $_GET['state'] ?? null);
- *     $token = $oauth->exchangeCode($_GET['code'], $storedVerifier);
  */
 final class OAuthClient implements \JsonSerializable
 {
@@ -76,6 +69,40 @@ final class OAuthClient implements \JsonSerializable
         ];
         $url = self::AUTHORIZE_URL . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         return new AuthorizationRequest($url, $state, $verifier);
+    }
+
+    /**
+     * Completes the OAuth callback: checks the state, then maps an error GitHub sent back, then exchanges
+     * the code for an access token.
+     *
+     * @param array<array-key, mixed> $query the callback's query parameters, such as $_GET
+     * @throws InvalidStateException when the state is missing or does not match the expected one
+     * @throws AuthorizationDeniedException when the user declined the authorization
+     * @throws OAuthException when the callback carries another error, or GitHub refuses the code
+     * @throws InvalidGrantException when GitHub says the code is wrong, expired or already used
+     * @throws UnexpectedResponseException when the callback carries neither a code nor an error, or the
+     *                                     answer carries no usable token
+     * @throws \InvalidArgumentException when the code verifier is empty
+     * @throws GitHubException when the request cannot be sent
+     */
+    public function handleCallback(
+        #[\SensitiveParameter] array $query,
+        string $expectedState,
+        #[\SensitiveParameter] string $codeVerifier,
+    ): AccessToken {
+        State::verify($expectedState, self::queryString($query, 'state'));
+        $error = ErrorText::clean(self::queryString($query, 'error') ?? '');
+        if ($error !== '') {
+            $message = self::refusalMessage('the authorization', $error, $query['error_description'] ?? null);
+            throw $error === 'access_denied'
+                ? new AuthorizationDeniedException($message, $error)
+                : new OAuthException($message, $error);
+        }
+        $code = self::queryString($query, 'code');
+        if ($code === null || $code === '') {
+            throw new UnexpectedResponseException('The OAuth callback carries neither a code nor an error.');
+        }
+        return $this->exchangeCode($code, $codeVerifier);
     }
 
     /**
@@ -166,12 +193,28 @@ final class OAuthClient implements \JsonSerializable
     private function refusal(string $error, mixed $description): OAuthException
     {
         $error = ErrorText::clean($error);
-        $text = is_string($description) ? ErrorText::clean($description) : '';
-        $message = $text === ''
-            ? sprintf('GitHub refused the OAuth token request: %s.', $error)
-            : sprintf('GitHub refused the OAuth token request: %s (%s).', $error, $text);
+        $message = self::refusalMessage('the OAuth token request', $error, $description);
         return in_array($error, self::INVALID_GRANT_ERRORS, true)
             ? new InvalidGrantException($message, $error)
             : new OAuthException($message, $error);
+    }
+
+    private static function refusalMessage(string $subject, string $error, mixed $description): string
+    {
+        $text = is_string($description) ? ErrorText::clean($description) : '';
+        return $text === ''
+            ? sprintf('GitHub refused %s: %s.', $subject, $error)
+            : sprintf('GitHub refused %s: %s (%s).', $subject, $error, $text);
+    }
+
+    /**
+     * Returns a query parameter when it is a string; an array (from "?code[]=x") counts as missing.
+     *
+     * @param array<array-key, mixed> $query
+     */
+    private static function queryString(#[\SensitiveParameter] array $query, string $key): ?string
+    {
+        $value = $query[$key] ?? null;
+        return is_string($value) ? $value : null;
     }
 }

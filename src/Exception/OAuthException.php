@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\Exception;
 
 /**
- * GitHub refused an OAuth token request.
+ * GitHub refused an OAuth authorization or token request.
  */
 class OAuthException extends GitHubException
 {

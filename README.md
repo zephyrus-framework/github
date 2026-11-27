@@ -68,13 +68,14 @@ decide what a user token can do.
 
 ### The callback
 
-Check the state first, then trade the code for a token, then call the API with it.
+`handleCallback()` checks the state first, then turns an error GitHub sent back (the user clicked
+Cancel) into an exception, then trades the code for a token. Call the API with that token.
 
 ```php
+use Zephyrus\GitHub\Exception\AuthorizationDeniedException;
 use Zephyrus\GitHub\Exception\InvalidGrantException;
 use Zephyrus\GitHub\Exception\InvalidStateException;
 use Zephyrus\GitHub\GitHubClient;
-use Zephyrus\GitHub\State;
 
 session_start();
 
@@ -83,12 +84,14 @@ $verifier = $_SESSION['github_verifier'] ?? '';
 unset($_SESSION['github_state'], $_SESSION['github_verifier']);
 
 try {
-    State::verify($state, $_GET['state'] ?? null);
-    $token = $oauth->exchangeCode($_GET['code'] ?? '', $verifier);
+    $token = $oauth->handleCallback($_GET, $state, $verifier);
 
     $github = new GitHubClient($token->token);
     $user = $github->getAuthenticatedUser();
     $emails = $github->getEmails(); // verified addresses only
+} catch (AuthorizationDeniedException) {
+    header('Location: /login');
+    exit;
 } catch (InvalidStateException | InvalidGrantException) {
     header('Location: /login/github');
     exit;
@@ -96,6 +99,9 @@ try {
 
 $_SESSION['github_user'] = $user->toArray();
 ```
+
+`exchangeCode($code, $verifier)` does the exchange alone, for a callback that checks the state with
+`State::verify($expected, $received)` and reads the code itself.
 
 `getEmails(false)` also returns the unverified addresses. Trust only a verified address to identify
 a person: `$email->verified` and `$email->primary` tell which one it is.
@@ -108,11 +114,13 @@ What the user should see:
 | Exception | Meaning | What to do |
 | --- | --- | --- |
 | `InvalidStateException` | The state is missing or differs: a forged or stale callback | Restart the login, show nothing technical |
+| `AuthorizationDeniedException` | The user declined on GitHub (`error=access_denied`) | Back to the sign-in page, no error tone |
 | `InvalidGrantException` | The code is wrong, expired or already used (valid for 10 minutes, single use) | Restart the login |
-| `OAuthException` | GitHub refused the exchange for another reason (`getError()` has its code) | Log it, show a generic failure |
-| `GitHubException` | The request could not be sent, or the answer is unusable | Log it, show a generic failure |
+| `OAuthException` | GitHub sent back another error, such as `redirect_uri_mismatch`, or refused the exchange (`getError()` has its code) | Log it, show a generic failure |
+| `GitHubException` | The request could not be sent, the answer is unusable, or the callback carries neither a code nor an error | Log it, show a generic failure |
 
-`InvalidGrantException` extends `OAuthException`, which extends `GitHubException`.
+`AuthorizationDeniedException` and `InvalidGrantException` extend `OAuthException`, which extends
+`GitHubException`.
 
 ### Refreshing a GitHub App user token
 
@@ -369,7 +377,8 @@ $github->downloadZipball('acme', 'widget', 'main', '/var/tmp/widget-main.zip');
     ├── ApiException               GitHub answered 400 or more: getStatusCode(), getErrors()
     │   ├── UnauthorizedException  401: the token is invalid or expired
     │   └── NotFoundException      404: missing, or hidden from this token
-    ├── OAuthException             GitHub refused a token request: getError()
+    ├── OAuthException             GitHub refused the authorization or a token request: getError()
+    │   ├── AuthorizationDeniedException  the user declined the authorization
     │   └── InvalidGrantException  the code or refresh token is expired, used or wrong
     ├── UnexpectedResponseException  an answer this package cannot use
     ├── InvalidStateException      the callback's state does not match
@@ -379,10 +388,10 @@ $github->downloadZipball('acme', 'widget', 'main', '/var/tmp/widget-main.zip');
 └── ConfigurationException         an invalid configuration, raised at boot
 ```
 
-Catch `ConfigurationException` where you build the configuration, `InvalidStateException` and
-`InvalidGrantException` in the OAuth callback, `InvalidSignatureException` in the webhook, and
-`UnauthorizedException` where a stored user token may have been revoked (ask the user to sign in
-again). Catch `GitHubException` for the rest. A plain `\InvalidArgumentException` from a client
+Catch `ConfigurationException` where you build the configuration, `AuthorizationDeniedException`,
+`InvalidStateException` and `InvalidGrantException` in the OAuth callback,
+`InvalidSignatureException` in the webhook, and `UnauthorizedException` where a stored user token
+may have been revoked (ask the user to sign in again). Catch `GitHubException` for the rest. A plain `\InvalidArgumentException` from a client
 method means your code passed a bad argument. Messages never contain a token, a secret, a code or a
 private key.
 
@@ -487,8 +496,9 @@ needs Zephyrus, a global request or `$_SESSION`.
 | --- | --- |
 | `GitHubOauthConfiguration` with `client_id`, `client_secret` and a relative `callback` | `OAuthConfiguration` with `client_id`, `client_secret` and an absolute `redirect_uri` |
 | `GitHubOauth::getAuthorizationUrl()` wrote `$_SESSION['oauth_state']` and `$_SESSION['pkce_verifier']` | `OAuthClient::createAuthorizationRequest()` returns the URL, `state` and `codeVerifier`: store them yourself |
-| Callback state compared by hand | `State::verify($expected, $received)` |
-| `getAccessToken($code)` returned a `string`, reading the verifier from the session | `exchangeCode($code, $verifier)` returns an `AccessToken` (`->token`) |
+| Callback state compared by hand | `handleCallback($_GET, $state, $verifier)` checks it, or `State::verify($expected, $received)` alone |
+| `getAccessToken($code)` returned a `string`, reading the verifier from the session | `handleCallback()` or `exchangeCode($code, $verifier)` returns an `AccessToken` (`->token`) |
+| Nothing handled a cancelled sign-in (`error=access_denied`) | `handleCallback()` throws `AuthorizationDeniedException` |
 | `refreshAccessToken()` returned `?string` | `refreshAccessToken()` returns an `AccessToken` or throws |
 | `GitHubService` | `GitHubClient` |
 | `getUser()` | `getAuthenticatedUser()` |
