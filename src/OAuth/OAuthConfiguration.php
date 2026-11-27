@@ -9,7 +9,7 @@ use Zephyrus\GitHub\Exception\ConfigurationException;
 /**
  * The credentials and callback URL of a GitHub OAuth application.
  */
-final readonly class OAuthConfiguration
+final readonly class OAuthConfiguration implements \JsonSerializable
 {
     private const array KEYS = ['client_id', 'client_secret', 'redirect_uri'];
     private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -70,6 +70,14 @@ final readonly class OAuthConfiguration
     public function __debugInfo(): array
     {
         return ['clientId' => $this->clientId, 'clientSecret' => '********', 'redirectUri' => $this->redirectUri];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     private static function assertRedirectUri(string $uri): void

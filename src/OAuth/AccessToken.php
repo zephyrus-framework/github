@@ -10,7 +10,7 @@ use Zephyrus\GitHub\Model\Payload;
 /**
  * The user access token issued by GitHub, with its optional refresh token and expiry dates.
  */
-final readonly class AccessToken
+final readonly class AccessToken implements \JsonSerializable
 {
     /**
      * @param list<string> $scopes
@@ -67,6 +67,14 @@ final readonly class AccessToken
             'expiresAt' => $this->expiresAt,
             'refreshTokenExpiresAt' => $this->refreshTokenExpiresAt,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     /**

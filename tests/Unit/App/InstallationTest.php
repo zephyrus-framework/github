@@ -90,6 +90,13 @@ final class InstallationTest extends TestCase
         self::assertStringNotContainsString('ghs_exampleInstallationToken', $dumped);
     }
 
+    public function testJsonEncodingMasksTheToken(): void
+    {
+        $encoded = json_decode(json_encode(InstallationToken::fromArray(self::token()), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('********', $encoded['token']);
+    }
+
     /**
      * @param array<string, mixed> $overrides
      * @return array<string, mixed>

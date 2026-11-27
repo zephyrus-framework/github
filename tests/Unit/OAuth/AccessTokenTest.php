@@ -89,4 +89,14 @@ final class AccessTokenTest extends TestCase
         self::assertStringNotContainsString('secret-access', $dump);
         self::assertStringNotContainsString('secret-refresh', $dump);
     }
+
+    public function testJsonEncodingMasksTheTokens(): void
+    {
+        $token = AccessToken::fromPayload(['access_token' => 'secret-access', 'refresh_token' => 'secret-refresh'], $this->now());
+
+        $encoded = json_decode(json_encode($token, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('********', $encoded['token']);
+        self::assertSame('********', $encoded['refreshToken']);
+    }
 }

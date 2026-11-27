@@ -446,8 +446,10 @@ needs Zephyrus, a global request or `$_SESSION`.
 
 - The OAuth state is 32 random bytes, compared in constant time, and the flow uses PKCE (S256). Make
   the state single-use: remove it from the session when you read it, as above.
-- Secrets are masked in `var_dump()` and `print_r()`: the client secret, the private key, the code
-  verifier and every token show as asterisks. Sensitive parameters are also hidden from stack traces.
+- Secrets are masked in `var_dump()`, `print_r()` and `json_encode()`, so also in a logger that
+  serializes objects to JSON such as Monolog: the client secret, the private key, the code verifier
+  and every token show as `********`. `var_export()` and an `(array)` cast still show them: never log
+  an object that way. Sensitive parameters are also hidden from stack traces.
 - The token is only ever sent to `api.github.com`. A pagination link that points elsewhere is
   refused, and the OAuth exchange posts to `github.com/login/oauth/access_token` without following
   redirects. The archive download follows GitHub's https redirect to its archive host, and Guzzle

@@ -116,4 +116,11 @@ final class OAuthConfigurationTest extends TestCase
         self::assertStringNotContainsString('dump-me-not', $dump);
         self::assertStringContainsString('id', $dump);
     }
+
+    public function testJsonEncodingMasksTheSecret(): void
+    {
+        $json = json_encode(new OAuthConfiguration('Iv1.example', 'dump-me-not', self::URI), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        self::assertSame('{"clientId":"Iv1.example","clientSecret":"********","redirectUri":"' . self::URI . '"}', $json);
+    }
 }

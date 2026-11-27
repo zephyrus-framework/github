@@ -267,6 +267,16 @@ final class AppClientTest extends TestCase
         self::assertStringNotContainsString('BEGIN PRIVATE KEY', $dumped);
     }
 
+    public function testJsonEncodingMasksTheKeyAndTheCachedTokens(): void
+    {
+        $client = $this->client('1234', http: new FakeGitHub(FakeGitHub::json(self::tokenPayload(), 201)));
+        $client->forInstallation(77);
+
+        $json = json_encode($client, JSON_THROW_ON_ERROR);
+
+        self::assertSame('{"configuration":{"appId":"1234","privateKey":"********","slug":null},"tokens":{"77":"********"}}', $json);
+    }
+
     /**
      * @param list<int> $delays
      */

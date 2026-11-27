@@ -27,7 +27,7 @@ use Zephyrus\GitHub\State;
  *     State::verify($storedState, $_GET['state'] ?? null);
  *     $token = $oauth->exchangeCode($_GET['code'], $storedVerifier);
  */
-final class OAuthClient
+final class OAuthClient implements \JsonSerializable
 {
     private const string AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
     private const array INVALID_GRANT_ERRORS = ['bad_verification_code', 'bad_refresh_token', 'invalid_grant'];
@@ -120,6 +120,22 @@ final class OAuthClient
             'grant_type' => 'refresh_token',
             'refresh_token' => $refreshToken,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['configuration' => $this->configuration];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     /**

@@ -18,7 +18,7 @@ use Zephyrus\GitHub\State;
  * Authenticates as a GitHub App: the installation link, the installation lookup and the
  * installation tokens, cached per installation.
  */
-final class AppClient
+final class AppClient implements \JsonSerializable
 {
     private const int RENEWAL_MARGIN_SECONDS = 300;
 
@@ -138,6 +138,14 @@ final class AppClient
             'configuration' => $this->configuration,
             'tokens' => array_map(static fn (): string => '********', $this->tokens),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     private static function installationPath(int $installationId): string

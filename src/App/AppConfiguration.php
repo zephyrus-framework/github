@@ -10,7 +10,7 @@ use Zephyrus\GitHub\Exception\ConfigurationException;
  * The identity of a GitHub App: its App ID (or Client ID), its private key and, to build the
  * installation link, its slug.
  */
-final readonly class AppConfiguration
+final readonly class AppConfiguration implements \JsonSerializable
 {
     private const array KEYS = ['app_id', 'private_key', 'slug'];
 
@@ -81,6 +81,14 @@ final readonly class AppConfiguration
     public function __debugInfo(): array
     {
         return ['appId' => $this->appId, 'privateKey' => '********', 'slug' => $this->slug];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     private static function normalizeKey(#[\SensitiveParameter] string $privateKey): string

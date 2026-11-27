@@ -10,7 +10,7 @@ use Zephyrus\GitHub\Model\Payload;
 /**
  * A short-lived token acting as an installation of the App.
  */
-final readonly class InstallationToken
+final readonly class InstallationToken implements \JsonSerializable
 {
     /**
      * @param array<string, string> $permissions
@@ -64,5 +64,13 @@ final readonly class InstallationToken
             'permissions' => $this->permissions,
             'repositorySelection' => $this->repositorySelection,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

@@ -327,4 +327,11 @@ final class OAuthClientTest extends TestCase
             }
         }
     }
+
+    public function testJsonEncodingMasksTheClientSecret(): void
+    {
+        $json = json_encode($this->client(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        self::assertSame('{"configuration":{"clientId":"Iv1.example","clientSecret":"********","redirectUri":"' . self::REDIRECT . '"}}', $json);
+    }
 }

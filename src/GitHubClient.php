@@ -25,7 +25,7 @@ use Zephyrus\GitHub\Model\User;
  * Every method throws a GitHubException (an ApiException when GitHub refuses) and validates its
  * arguments before any request, throwing \InvalidArgumentException.
  */
-final class GitHubClient
+final class GitHubClient implements \JsonSerializable
 {
     private const array ORGANIZATION_ROLES = ['admin', 'member'];
 
@@ -312,6 +312,14 @@ final class GitHubClient
     public function __debugInfo(): array
     {
         return ['token' => '********'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 
     private static function repositoryPath(string $owner, string $repo): string

@@ -120,6 +120,13 @@ final class AppConfigurationTest extends TestCase
         }
     }
 
+    public function testJsonEncodingMasksTheKey(): void
+    {
+        $json = json_encode(new AppConfiguration('1234', self::key(), 'example-app'), JSON_THROW_ON_ERROR);
+
+        self::assertSame('{"appId":"1234","privateKey":"********","slug":"example-app"}', $json);
+    }
+
     public static function key(): string
     {
         return self::fixture('app-key.pem');

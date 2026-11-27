@@ -40,6 +40,13 @@ final class GitHubClientTest extends TestCase
         self::assertStringNotContainsString(self::TOKEN, print_r($client, true));
     }
 
+    public function testJsonEncodingMasksTheToken(): void
+    {
+        $client = new GitHubClient(self::TOKEN, new FakeGitHub()->client);
+
+        self::assertSame('{"token":"********"}', json_encode($client, JSON_THROW_ON_ERROR));
+    }
+
     public function testTheAuthenticatedUserIsReadWithTheToken(): void
     {
         $github = new FakeGitHub(FakeGitHub::json(Payloads::user()));
