@@ -32,14 +32,15 @@ final class AppClient implements \JsonSerializable
     /**
      * @param ?ClientInterface $http the Guzzle client to send through, a client with bounded timeouts when null
      * @param ?ClockInterface $clock the time source, the system clock (UTC) when null
-     * @param list<int> $installationRetryDelays milliseconds to wait before each retry of a 404 on a fresh installation
+     * @param list<int> $installationRetryDelays milliseconds to wait before each retry of a 404 when
+     *                                         getInstallation() awaits a fresh install
      */
     public function __construct(
         private readonly AppConfiguration $configuration,
         ?ClientInterface $http = null,
         ?ClockInterface $clock = null,
         private readonly string $userAgent = Transport::DEFAULT_USER_AGENT,
-        private readonly array $installationRetryDelays = [600, 1200, 2400],
+        private readonly array $installationRetryDelays = [500, 1500],
     ) {
         $this->http = $http ?? Transport::defaultClient();
         $this->clock = $clock ?? new SystemClock();
@@ -80,22 +81,24 @@ final class AppClient implements \JsonSerializable
     }
 
     /**
-     * Returns an installation of the App (GET /app/installations/{id}, App JWT).
+     * Returns an installation of the App (GET /app/installations/{id}, App JWT). A 404 is retried only
+     * with $awaitFreshInstall, twice (after 500 then 1500 ms): GitHub may not know an installation yet
+     * when its setup redirect arrives.
      *
      * @throws \InvalidArgumentException when the id is not positive
+     * @throws NotFoundException when GitHub knows no such installation of the App
      * @throws GitHubException
      */
-    public function getInstallation(int $installationId): Installation
+    public function getInstallation(int $installationId, bool $awaitFreshInstall = false): Installation
     {
         $path = self::installationPath($installationId);
-        return Installation::fromArray($this->withRetry(
-            fn (): array => $this->transport->fetchObject('GET', $path, $this->createJwt())
-        ));
+        $request = fn (): array => $this->transport->fetchObject('GET', $path, $this->createJwt());
+        return Installation::fromArray($awaitFreshInstall ? $this->retryNotFound($request) : $request());
     }
 
     /**
      * Creates an installation token (POST /app/installations/{id}/access_tokens, App JWT), narrowed
-     * to the given repositories and permissions when not empty.
+     * to the given repositories and permissions when not empty. Never retried.
      *
      * @param list<string> $repositories repository names the token is limited to
      * @param array<string, string> $permissions permission levels the token is limited to ("contents" => "read")
@@ -106,14 +109,12 @@ final class AppClient implements \JsonSerializable
     {
         $path = self::installationPath($installationId) . '/access_tokens';
         $body = array_filter(['repositories' => $repositories, 'permissions' => $permissions], static fn (array $field): bool => $field !== []);
-        return InstallationToken::fromArray($this->withRetry(
-            fn (): array => $this->transport->fetchObject('POST', $path, $this->createJwt(), json: $body === [] ? null : $body)
-        ));
+        return InstallationToken::fromArray($this->transport->fetchObject('POST', $path, $this->createJwt(), json: $body === [] ? null : $body));
     }
 
     /**
      * Returns a client acting as the installation. Its token is created once and reused until it
-     * expires in less than 5 minutes.
+     * expires in less than 5 minutes. Never retried.
      *
      * @throws \InvalidArgumentException when the id is not positive
      * @throws GitHubException
@@ -161,9 +162,8 @@ final class AppClient implements \JsonSerializable
      * @param callable(): T $request
      * @return T
      */
-    private function withRetry(callable $request): mixed
+    private function retryNotFound(callable $request): mixed
     {
-        // GitHub answers 404 for a second or two after an installation, which the callback reaches first.
         foreach ($this->installationRetryDelays as $delay) {
             try {
                 return $request();

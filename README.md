@@ -178,7 +178,7 @@ $state = $_SESSION['github_install_state'] ?? '';
 unset($_SESSION['github_install_state']);
 State::verify($state, $_GET['state'] ?? null);
 
-$installation = $app->getInstallation((int) ($_GET['installation_id'] ?? 0));
+$installation = $app->getInstallation((int) ($_GET['installation_id'] ?? 0), awaitFreshInstall: true);
 $installation->id;
 $installation->account->login;       // the user or organization
 $installation->repositorySelection;  // "all" or "selected"
@@ -186,10 +186,10 @@ $installation->permissions;          // ["contents" => "read", ...]
 $installation->isSuspended();
 ```
 
-A fresh installation can answer 404 for a second or two. `getInstallation()` and
-`createInstallationToken()` therefore retry a 404 after 600, 1200 and 2400 ms before giving up with
-a `NotFoundException`. Pass `installationRetryDelays: []` to the `AppClient` constructor to turn
-that off.
+A fresh installation can answer 404 for a second or two after the setup redirect. With
+`awaitFreshInstall: true`, `getInstallation()` retries a 404 twice, after 500 then 1500 ms, before
+giving up with a `NotFoundException`. Pass it only on the setup callback: nothing else retries, so
+an unknown or removed installation fails at once everywhere else.
 
 ### Acting as the installation
 
@@ -419,8 +419,8 @@ $history[0]['request']->getUri()->getPath(); // "/user"
 
 Responses are consumed in order: the OAuth client sends one request per exchange, `forInstallation()`
 one request for the token, then your calls. Pass `new Client(['handler' => $stack, 'http_errors' =>
-false])` as in the example. For an `AppClient` test, give `installationRetryDelays: []` so a 404 does
-not sleep, and a PSR-20 clock of your own to control expiry.
+false])` as in the example. For an `AppClient` test, give `installationRetryDelays: [0, 0]` so
+`awaitFreshInstall` does not sleep, and a PSR-20 clock of your own to control expiry.
 
 ## Migrating from `ophelios/pulsar-oauth-github`
 

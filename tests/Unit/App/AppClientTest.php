@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Zephyrus\GitHub\Tests\Unit\App;
 
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zephyrus\GitHub\App\AppClient;
 use Zephyrus\GitHub\App\AppConfiguration;
@@ -130,52 +131,69 @@ final class AppClientTest extends TestCase
         self::assertSame(['permissions' => ['issues' => 'write']], $github->sentJson(1));
     }
 
-    public function testAFreshInstallationIsRetriedUntilGitHubKnowsIt(): void
+    public function testANotFoundInstallationIsNotRetriedByDefault(): void
     {
-        $github = new FakeGitHub(self::notFound(), self::notFound(), FakeGitHub::json(Payloads::installation()));
-
-        $installation = $this->client('1234', http: $github)->getInstallation(77);
-
-        self::assertSame(77, $installation->id);
-        self::assertSame(3, $github->requestCount());
-    }
-
-    public function testAnInstallationTokenIsRetriedOnANotFound(): void
-    {
-        $github = new FakeGitHub(self::notFound(), FakeGitHub::json(Payloads::installationToken(), 201));
-
-        $this->client('1234', http: $github)->createInstallationToken(77);
-
-        self::assertSame(2, $github->requestCount());
-    }
-
-    public function testTheNotFoundIsRethrownAfterTheLastDelay(): void
-    {
-        $github = new FakeGitHub(self::notFound(), self::notFound(), self::notFound(), self::notFound());
+        $github = new FakeGitHub(self::notFound(), FakeGitHub::json(Payloads::installation()));
 
         $refusal = self::thrownBy(fn () => $this->client('1234', http: $github)->getInstallation(77));
-
-        self::assertInstanceOf(NotFoundException::class, $refusal);
-        self::assertSame(4, $github->requestCount());
-    }
-
-    public function testWithoutDelaysThereIsASingleAttempt(): void
-    {
-        $github = new FakeGitHub(self::notFound());
-
-        $refusal = self::thrownBy(fn () => $this->client('1234', http: $github, delays: [])->getInstallation(77));
 
         self::assertInstanceOf(NotFoundException::class, $refusal);
         self::assertSame(1, $github->requestCount());
     }
 
-    public function testAnUnauthorizedAnswerIsNotRetried(): void
+    public function testAFreshInstallationIsAwaitedWhenAsked(): void
+    {
+        $github = new FakeGitHub(self::notFound(), self::notFound(), FakeGitHub::json(Payloads::installation()));
+
+        $installation = $this->client('1234', http: $github)->getInstallation(77, awaitFreshInstall: true);
+
+        self::assertSame(77, $installation->id);
+        self::assertSame(3, $github->requestCount());
+    }
+
+    public function testAwaitingAFreshInstallationGivesUpAfterTwoRetries(): void
+    {
+        $github = new FakeGitHub(self::notFound(), self::notFound(), self::notFound(), FakeGitHub::json(Payloads::installation()));
+
+        $refusal = self::thrownBy(fn () => $this->client('1234', http: $github)->getInstallation(77, awaitFreshInstall: true));
+
+        self::assertInstanceOf(NotFoundException::class, $refusal);
+        self::assertSame(3, $github->requestCount());
+    }
+
+    public function testAnUnauthorizedAnswerIsNotRetriedEvenWhenAwaiting(): void
     {
         $github = new FakeGitHub(FakeGitHub::json(['message' => 'Bad credentials'], 401), FakeGitHub::json(Payloads::installation()));
 
-        $refusal = self::thrownBy(fn () => $this->client('1234', http: $github)->getInstallation(77));
+        $refusal = self::thrownBy(fn () => $this->client('1234', http: $github)->getInstallation(77, awaitFreshInstall: true));
 
         self::assertInstanceOf(UnauthorizedException::class, $refusal);
+        self::assertSame(1, $github->requestCount());
+    }
+
+    /**
+     * @return array<string, array{\Closure(AppClient): mixed}>
+     */
+    public static function tokenRequests(): array
+    {
+        return [
+            'a new token' => [static fn (AppClient $client) => $client->createInstallationToken(77)],
+            'an installation client' => [static fn (AppClient $client) => $client->forInstallation(77)],
+        ];
+    }
+
+    /**
+     * @param \Closure(AppClient): mixed $request
+     */
+    #[DataProvider('tokenRequests')]
+    public function testATokenRequestIsNeverRetried(\Closure $request): void
+    {
+        $github = new FakeGitHub(self::notFound(), FakeGitHub::json(Payloads::installationToken(), 201));
+        $client = $this->client('1234', http: $github);
+
+        $refusal = self::thrownBy(static fn () => $request($client));
+
+        self::assertInstanceOf(NotFoundException::class, $refusal);
         self::assertSame(1, $github->requestCount());
     }
 
@@ -281,7 +299,7 @@ final class AppClientTest extends TestCase
     /**
      * @param list<int> $delays
      */
-    private function client(string $appId, ?string $slug = null, ?FakeGitHub $http = null, array $delays = [0, 0, 0]): AppClient
+    private function client(string $appId, ?string $slug = null, ?FakeGitHub $http = null, array $delays = [0, 0]): AppClient
     {
         return new AppClient(
             new AppConfiguration($appId, Keys::appPrivateKey(), $slug),
